@@ -1,3 +1,4 @@
+import img_title_sakura_street from '../assets/images/title_sakura_street_1797814100712.jpg';
 import { BookOpen, Play, RotateCcw, Settings } from 'lucide-react';
 import type { EndingId, SaveSlot } from '../types/game';
 import { ENDINGS_ORDER } from '../data/story';
@@ -31,7 +32,7 @@ export function TitleMenu({
     <div className="relative w-full h-full overflow-hidden bg-[#0b0a0e]">
       {/* Generated anime backdrop */}
       <img
-        src="/src/assets/images/title_sakura_street_1797814100712.jpg"
+        src={img_title_sakura_street}
         alt="Rua de Sakura-no-Machi ao crepúsculo sob cerejeiras"
         referrerPolicy="no-referrer"
         className="absolute inset-0 w-full h-full object-cover object-center scale-[1.02]"

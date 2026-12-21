@@ -723,6 +723,44 @@ export function buildLocationWorld(
     addSakuraTree(group, 8.5, -4.0, trunkMat, blossomMat1, blossomMat2, trackGeo, 1.3);
     addSakuraTree(group, 7.2, 6.2, trunkMat, blossomMat1, blossomMat2, trackGeo, 1.05);
     addStreetLamp(group, 5.6, 3.5, isDarkTime, metalMat, flickerLights, trackGeo, trackMat);
+  } else if (locationId === 'station') {
+    const box = (w: number, h: number, d: number, mat: THREE.Material, x: number, y: number, z: number, solid = false) => {
+      const mesh = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(w, h, d)), mat);
+      mesh.position.set(x, y, z);
+      mesh.castShadow = true;
+      group.add(mesh);
+      if (solid) colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2 });
+    };
+    const floor = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(28, 15)), trackMat(new THREE.MeshStandardMaterial({ map: tex.concrete, roughness: 0.92 })));
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.z = 1.5;
+    floor.receiveShadow = true;
+    group.add(floor);
+    const stripe = trackMat(new THREE.MeshStandardMaterial({ color: '#d9b44a', roughness: 0.7 }));
+    box(28, 0.03, 0.28, stripe, 0, 0.02, -5.8);
+    for (const rz of [-6.8, -8.2]) box(40, 0.1, 0.14, metalMat, 0, 0.05, rz);
+    // Vagões parados, com uma fresta no meio para se esconder
+    for (const tx of [-7.6, 7.6]) {
+      box(13, 2.8, 1.9, wallDarkMat, tx, 1.55, -7.5, true);
+      for (let i = -2; i <= 2; i++) box(1.5, 0.9, 0.06, winGlowMat, tx + i * 2.4, 1.9, -6.52);
+    }
+    // Quiosque, colunas, cobertura, bancos, quadro e guarda-volumes
+    box(3.2, 2.4, 1.6, wallWarmMat, -5, 1.2, -1.2, true);
+    box(3.6, 0.2, 2, roofMat, -5, 2.5, -1.2);
+    for (const px of [-10, -1.8, 4, 10]) box(0.55, 3.4, 0.55, metalMat, px, 1.7, 0.6, true);
+    box(26, 0.18, 3.4, roofMat, 0, 3.5, 0.6);
+    for (const bx of [2, 6.5]) box(2.2, 0.45, 0.7, woodMat, bx, 0.25, 2.6, true);
+    box(2, 1.3, 0.18, wallLightMat, -9.5, 1.5, 4.4, true);
+    for (let i = 0; i < 4; i++) box(0.62, 1.9, 0.7, metalMat, 9.5 + i * 0.66, 0.95, 4.5, true);
+    for (const lx of [-8, 0, 8]) {
+      box(1, 0.1, 0.3, winGlowMat, lx, 3.36, 0.6);
+      if (isDarkTime) {
+        const light = new THREE.PointLight('#ffd2a0', 7, 11, 2);
+        light.position.set(lx, 3.1, 0.6);
+        group.add(light);
+        flickerLights.push(light);
+      }
+    }
   } else if (locationId === 'rooftop') {
     const floor = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(18.5, 16.5)), trackMat(new THREE.MeshStandardMaterial({ map: tex.concrete, roughness: 0.9 })));
     floor.rotation.x = -Math.PI / 2;

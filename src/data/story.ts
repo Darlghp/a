@@ -1,3 +1,11 @@
+import img_ending_eternal_rooftop from '../assets/images/ending_eternal_rooftop_1797816147135.jpg';
+import img_ending_freedom_train from '../assets/images/ending_freedom_train_1797814101273.jpg';
+import img_ending_missing_park from '../assets/images/ending_missing_park_1797816145402.jpg';
+import img_ending_obsessed_closeup from '../assets/images/ending_obsessed_closeup_1797816146472.jpg';
+import img_ending_obsession_room from '../assets/images/ending_obsession_room_1797814101778.jpg';
+import img_ending_watched_window from '../assets/images/ending_watched_window_1797816146174.jpg';
+import img_location_rooftop_dusk from '../assets/images/location_rooftop_dusk_1797814102328.jpg';
+import img_title_sakura_street from '../assets/images/title_sakura_street_1797814100712.jpg';
 import type {
   ChapterGoal,
   ClueNote,
@@ -299,6 +307,12 @@ export const CLUE_NOTES_CATALOG: Record<string, Omit<ClueNote, 'chapter' | 'time
     summary: 'Antes de vir para Hoshikawa, ela foi transferida após um colega desaparecer por nove dias.',
     location: 'library',
   },
+  clue_timetable: {
+    id: 'clue_timetable',
+    title: 'Trem das 05:12',
+    summary: 'O primeiro trem da manhã está circulado em vermelho no quadro da estação.',
+    location: 'station',
+  },
   clue_rooftop_key: {
     id: 'clue_rooftop_key',
     title: 'Chave pequena de latão',
@@ -362,7 +376,7 @@ export const ENDINGS: Record<EndingId, EndingDefinition> = {
     title: 'Final da Liberdade',
     subtitle: 'A única vitória possível',
     isVictory: true,
-    image: '/src/assets/images/ending_freedom_train_1797814101273.jpg',
+    image: img_ending_freedom_train,
     obsessiveLevel: 0,
     accentColor: '#d9b58c',
     conditionHint: 'Reúna provas suficientes, ache o rastreador, compre a passagem e conquiste aliados.',
@@ -380,7 +394,7 @@ export const ENDINGS: Record<EndingId, EndingDefinition> = {
     title: 'Final da Obsessão',
     subtitle: 'Vitória da Yandere',
     isVictory: false,
-    image: '/src/assets/images/ending_obsessed_closeup_1797816146472.jpg',
+    image: img_ending_obsessed_closeup,
     obsessiveLevel: 3,
     accentColor: '#e02849',
     conditionHint: 'Deixe a obsessão dela crescer sem preparar uma rota de fuga.',
@@ -398,7 +412,7 @@ export const ENDINGS: Record<EndingId, EndingDefinition> = {
     title: 'Final do Segredo',
     subtitle: 'Vitória da Yandere',
     isVictory: false,
-    image: '/src/assets/images/ending_obsession_room_1797814101778.jpg',
+    image: img_ending_obsession_room,
     obsessiveLevel: 2,
     accentColor: '#cc2947',
     conditionHint: 'Descubra o passado dela, mas tente confrontá-la sozinho.',
@@ -415,7 +429,7 @@ export const ENDINGS: Record<EndingId, EndingDefinition> = {
     title: 'Final Verdadeiro',
     subtitle: 'Vitória da Yandere · Origem Revelada',
     isVictory: false,
-    image: '/src/assets/images/ending_obsessed_closeup_1797816146472.jpg',
+    image: img_ending_obsessed_closeup,
     obsessiveLevel: 3,
     accentColor: '#e63956',
     conditionHint: 'Descubra o mural, o pendrive e o arquivo da biblioteca antes do Capítulo 7.',
@@ -433,7 +447,7 @@ export const ENDINGS: Record<EndingId, EndingDefinition> = {
     title: 'Final Desaparecido',
     subtitle: 'Vitória da Yandere',
     isVictory: false,
-    image: '/src/assets/images/ending_missing_park_1797816145402.jpg',
+    image: img_ending_missing_park,
     obsessiveLevel: 2,
     accentColor: '#a65c78',
     conditionHint: 'Desperte desconfiança extrema ou ignore ligações nos capítulos finais.',
@@ -450,7 +464,7 @@ export const ENDINGS: Record<EndingId, EndingDefinition> = {
     title: 'Meu Mundo Inteiro',
     subtitle: 'Vitória da Yandere',
     isVictory: false,
-    image: '/src/assets/images/ending_obsessed_closeup_1797816146472.jpg',
+    image: img_ending_obsessed_closeup,
     obsessiveLevel: 3,
     accentColor: '#d9264a',
     conditionHint: 'Afaste-se dos aliados até sobrar apenas ela.',
@@ -467,7 +481,7 @@ export const ENDINGS: Record<EndingId, EndingDefinition> = {
     title: 'Nunca Estou Longe',
     subtitle: 'Vitória da Yandere',
     isVictory: false,
-    image: '/src/assets/images/ending_watched_window_1797816146174.jpg',
+    image: img_ending_watched_window,
     obsessiveLevel: 2,
     accentColor: '#d4526e',
     conditionHint: 'Tente fugir sem desativar o rastreador ou sem provas suficientes.',
@@ -484,7 +498,7 @@ export const ENDINGS: Record<EndingId, EndingDefinition> = {
     title: 'Até que a Morte nos Separe',
     subtitle: 'Vitória da Yandere',
     isVictory: false,
-    image: '/src/assets/images/ending_eternal_rooftop_1797816147135.jpg',
+    image: img_ending_eternal_rooftop,
     obsessiveLevel: 3,
     accentColor: '#e8233e',
     conditionHint: 'Leve os ciúmes dela ao extremo antes do confronto.',
@@ -501,7 +515,7 @@ export const ENDINGS: Record<EndingId, EndingDefinition> = {
     title: 'Você Também Me Ama',
     subtitle: 'Vitória da Yandere',
     isVictory: false,
-    image: '/src/assets/images/ending_obsessed_closeup_1797816146472.jpg',
+    image: img_ending_obsessed_closeup,
     obsessiveLevel: 3,
     accentColor: '#eb4d6d',
     conditionHint: 'Ceda às escolhas dela até ela acreditar na ilusão perfeita.',
@@ -2244,7 +2258,7 @@ export function createInitialPhotos(): PhonePhoto[] {
       title: 'Rua Sakura',
       caption: 'Foto tirada ontem à tarde antes de voltar para casa.',
       timestamp: 'Ontem · 17:42',
-      image: '/src/assets/images/title_sakura_street_1797814100712.jpg',
+      image: img_title_sakura_street,
       suspicious: false,
     },
   ];
@@ -2257,7 +2271,7 @@ export function createChapterPhoto(chapter: number): PhonePhoto | null {
       title: 'IMG_0414_OCULTA.jpg',
       caption: 'Você não tirou esta foto. Alguém enviou para sua galeria às 02:19.',
       timestamp: 'Hoje · 02:19',
-      image: '/src/assets/images/location_rooftop_dusk_1797814102328.jpg',
+      image: img_location_rooftop_dusk,
       suspicious: true,
     };
   }
@@ -2267,7 +2281,7 @@ export function createChapterPhoto(chapter: number): PhonePhoto | null {
       title: 'Quarto_2342.jpg',
       caption: 'Um quarto escuro com dezenas de fotos suas ligadas por fios vermelhos.',
       timestamp: 'Hoje · 23:42',
-      image: '/src/assets/images/ending_obsessed_closeup_1797816146472.jpg',
+      image: img_ending_obsessed_closeup,
       suspicious: true,
     };
   }

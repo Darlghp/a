@@ -93,6 +93,9 @@ import { KeypadLockOverlay, StruggleQteOverlay } from './components/GameplayMech
 import { OBSESSION_FLASH_PHRASES, getAmbientWhisperBank } from './data/expandedDialogues';
 import { CASSETTE_TAPES, buildCassetteClueScene } from './data/deepLore';
 import { buildOutgoingPhoneCall } from './data/yandereInteractions';
+import { describeConsequence } from './data/consequences';
+import { STATION_SCENE_IDS, buildStationScene } from './data/station';
+import type { AlertState } from './engine/stealth';
 import { ProximityRadar } from './components/ProximityRadar';
 
 type ModalId =
@@ -259,6 +262,7 @@ export default function App() {
   const [throwCoinSignal, setThrowCoinSignal] = useState(0);
   const [flashStunSignal, setFlashStunSignal] = useState(0);
   const [isHiding, setIsHiding] = useState(false);
+  const [alert, setAlert] = useState<{ state: AlertState; suspicion: number }>({ state: 'calm', suspicion: 0 });
   const [whisperText, setWhisperText] = useState<string | null>(null);
   const [flashPhrase, setFlashPhrase] = useState<string | null>(null);
   const [blackoutActive, setBlackoutActive] = useState(false);
@@ -457,6 +461,10 @@ export default function App() {
         showToast('O portão está trancado. Volte a partir do Capítulo 5.');
         return;
       }
+      if (target === 'station' && gameState.chapter < 4) {
+        showToast('A estação está fechada para obras. Volte no Capítulo 4.');
+        return;
+      }
       soundEngine.playDoor();
       const dest = customSpawn ?? LOCATIONS[target].spawn;
       setSpawnOverride(dest);
@@ -509,7 +517,12 @@ export default function App() {
           setKeypadActive(true);
           return;
         }
-        openScene(clue.sceneId, buildClueScene(clue.sceneId, gameState));
+        openScene(
+          clue.sceneId,
+          STATION_SCENE_IDS.includes(clue.sceneId)
+            ? buildStationScene(clue.sceneId, gameState)
+            : buildClueScene(clue.sceneId, gameState)
+        );
       } else if (target.type === 'npc') {
         const npcId = target.id as NpcId;
         setGameState((prev) => ({
@@ -724,6 +737,12 @@ export default function App() {
     });
     if (choice.id === 'drink_tea') {
       showToast('Calma restaurada (+35%)');
+    } else {
+      const consequence = describeConsequence(choice.effects);
+      if (consequence) showToast(consequence);
+    }
+    if (choice.id === 'lk_take') {
+      setGameState((prev) => ({ ...prev, coins: prev.coins + 3 }));
     }
 
     if (choice.triggerEnding) {
@@ -1046,6 +1065,7 @@ export default function App() {
           protagonist={gameState.protagonist}
           yandere={gameState.yandere}
           relationship={gameState.relationship}
+          runState={gameState}
           settings={settings}
           unlockedCount={unlockedEndings.length}
           onReturnTitle={() => {
@@ -1067,6 +1087,16 @@ export default function App() {
 
   return (
     <div className="relative w-full h-full overflow-hidden bg-[#0b0a0e]">
+      {alert.state !== 'calm' && !activeDialogue && modal === 'none' && (
+        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-30 w-44 text-center pointer-events-none bg-[#0f0a12]/90 border border-white/15 rounded-lg px-3 py-1.5">
+          <div className="text-[11px] font-semibold text-[#ffd0da]">
+            {alert.state === 'chasing' ? 'Ela viu você!' : alert.state === 'searching' ? 'Ela está procurando...' : 'Ela notou algo'}
+          </div>
+          <div className="mt-1 h-1 bg-white/15 rounded-full overflow-hidden">
+            <div className="h-full bg-[#ff3d63]" style={{ width: `${alert.state === 'chasing' ? 100 : alert.suspicion}%` }} />
+          </div>
+        </div>
+      )}
       <SceneViewport
         location={gameState.location}
         timePeriod={gameState.timePeriod}
@@ -1076,6 +1106,11 @@ export default function App() {
         yandereExpression={gameState.yandereExpression}
         chapter={gameState.chapter}
         hiddenTension={hiddenTension}
+        jealousy={gameState.hidden.jealousy}
+        distrust={gameState.hidden.distrust}
+        onAlertChange={(state, suspicion) =>
+          setAlert((prev) => (prev.state === state && prev.suspicion === suspicion ? prev : { state, suspicion }))
+        }
         flashlightOn={flashlightOn}
         lookBehind={lookBehind}
         phoneMuted={gameState.phoneMuted}

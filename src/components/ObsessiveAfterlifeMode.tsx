@@ -1,3 +1,4 @@
+import type { GameState } from '../types/game';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Aperture,
@@ -42,6 +43,7 @@ import {
   type AfterlifeEffect,
   type AfterlifeState,
   type ObsessiveEndingId,
+  OUTCOME_LABELS,
 } from '../data/obsessiveAfterlife';
 import { SceneViewport, type InteractableTarget } from './SceneViewport';
 import { DialogueOverlay } from './DialogueOverlay';
@@ -53,6 +55,7 @@ interface ObsessiveAfterlifeModeProps {
   protagonist: CharacterConfig;
   yandere: CharacterConfig;
   settings: GameSettings;
+  runState?: GameState;
   onReturnTitle: () => void;
   onOpenEndings: () => void;
 }
@@ -68,6 +71,9 @@ const MEMORY_LABELS: Record<string, string> = {
   mem_park: 'Sentados sob as cerejeiras',
   mem_rooftop: 'Fitas vermelhas contra o vento',
   mem_kiss: 'Beijo lento na testa à meia-luz',
+  mem_outcome_accept: 'Desfecho: você escolheu ficar',
+  mem_outcome_break: 'Desfecho: você foi embora',
+  mem_outcome_heal: 'Desfecho: um recomeço com ajuda',
   mem_whisper: 'Sussurros da madrugada no escuro',
   mem_heartbeat: 'Batidas aceleradas no silêncio',
   mem_mirror: 'O reflexo dos dois no espelho',
@@ -93,6 +99,7 @@ export function ObsessiveAfterlifeMode({
   protagonist,
   yandere,
   settings,
+  runState,
   onReturnTitle,
   onOpenEndings,
 }: ObsessiveAfterlifeModeProps) {
@@ -108,7 +115,7 @@ export function ObsessiveAfterlifeMode({
     } catch {
       // ignore corrupted storage
     }
-    return createInitialAfterlifeState(endingId, protagonist.firstName, yandere.firstName);
+    return createInitialAfterlifeState(endingId, protagonist.firstName, yandere.firstName, runState);
   });
   const [calls, setCalls] = useState<PhoneCall[]>([]);
   const [spawnPosOverride, setSpawnPosOverride] = useState<[number, number, number] | null>(null);
@@ -206,6 +213,7 @@ export function ObsessiveAfterlifeMode({
           memoriesUnlocked,
           messages,
           lastActivity: eff.activityLabel ?? prev.lastActivity,
+          outcome: eff.outcome ?? prev.outcome,
         };
       });
     },
@@ -403,6 +411,7 @@ export function ObsessiveAfterlifeMode({
         onTriggerInteract={handleInteract}
         capturePhotoRef={capturePhotoRef}
         obsessionLevel={82}
+        peaceful
       />
 
       {/* Pure CSS cinematic color grading / mood vignette (zero backdrop-blur over WebGL) */}
@@ -433,7 +442,7 @@ export function ObsessiveAfterlifeMode({
       <div className="fixed top-4 left-4 z-20 max-w-xs bg-[#120a15]/90 border border-[#ff6b8f]/30 rounded-xl px-4 py-3 text-white space-y-1.5">
         <div className="flex items-center gap-1.5 text-[11px] text-[#ff8aa6] font-medium">
           <Heart className="w-3.5 h-3.5" />
-          <span>{meta.subtitle}</span>
+          <span>{state.outcome ? `Desfecho: ${OUTCOME_LABELS[state.outcome]}` : meta.subtitle}</span>
         </div>
         <div className="text-sm font-semibold">{meta.modeTitle}</div>
         <div className="text-xs text-[#dfd1d8]">

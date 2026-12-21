@@ -11,6 +11,7 @@ import type {
   TimePeriod,
   YandereExpression,
 } from '../types/game';
+import { createStealthMemory, updateStealth, type AlertState } from '../engine/stealth';
 import { LIGHTING_BY_TIME, LOCATIONS, NPC_PROFILES } from '../data/world';
 import { CASSETTE_TAPES, ENDING_3D_CONFIGS } from '../data/deepLore';
 import { createProceduralTextures } from '../engine/textures';
@@ -50,6 +51,10 @@ interface SceneViewportProps {
   onYandereCatch?: () => void;
   onStaminaChange?: (stamina: number, crouching: boolean) => void;
   onSanityDrain?: (delta: number) => void;
+  jealousy?: number;
+  distrust?: number;
+  peaceful?: boolean; // sem perseguição (pós-final)
+  onAlertChange?: (state: AlertState, suspicion: number) => void;
   onHidingChange?: (hiding: boolean, spotLabel?: string) => void;
   onStunFeedback?: (hit: boolean) => void;
   onPlayerMove?: (
@@ -116,6 +121,10 @@ export function SceneViewport({
   onYandereCatch,
   onStaminaChange,
   onSanityDrain,
+  jealousy,
+  distrust,
+  peaceful,
+  onAlertChange,
   onHidingChange,
   onStunFeedback,
   onPlayerMove,
@@ -128,6 +137,7 @@ export function SceneViewport({
   const mountRef = useRef<HTMLDivElement>(null);
   const [contextLost, setContextLost] = useState(false);
   const [isHiding, setIsHiding] = useState(false);
+  const stealthRef = useRef(createStealthMemory());
   const [flashBurst, setFlashBurst] = useState(false);
 
   const propsRef = useRef({
@@ -151,6 +161,10 @@ export function SceneViewport({
     onYandereCatch,
     onStaminaChange,
     onSanityDrain,
+    jealousy,
+    distrust,
+    peaceful,
+    onAlertChange,
     onHidingChange,
     onStunFeedback,
     onPlayerMove,
@@ -182,6 +196,10 @@ export function SceneViewport({
     onYandereCatch,
     onStaminaChange,
     onSanityDrain,
+    jealousy,
+    distrust,
+    peaceful,
+    onAlertChange,
     onHidingChange,
     onStunFeedback,
     onPlayerMove,
@@ -261,6 +279,8 @@ export function SceneViewport({
     playerStateRef.current.hiding = false;
     playerStateRef.current.lureTarget = null;
     playerStateRef.current.yandereStunTimer = 0;
+    stealthRef.current = createStealthMemory();
+    propsRef.current.onAlertChange?.('calm', 0);
     setIsHiding(false);
     propsRef.current.onHidingChange?.(false);
   }, [location, spawnPos[0], spawnPos[2]]);
@@ -681,14 +701,42 @@ export function SceneViewport({
         const dist = Math.hypot(dxPlayer, dzPlayer);
         currentYandereDist = dist;
 
-        const targetX = ps.lureTarget ? ps.lureTarget.x : ps.x;
-        const targetZ = ps.lureTarget ? ps.lureTarget.z : ps.z;
+        // Furtividade: só vale fora das cenas de final e do pós-final
+        const stealth = stealthRef.current;
+        const stunned = ps.yandereStunTimer > 0;
+        let seesPlayer = false;
+        if (!endCfg && !p.peaceful && !p.interactionPaused && !stunned && !ps.lureTarget) {
+          seesPlayer = updateStealth(stealth, {
+            dt,
+            player: { x: ps.x, z: ps.z },
+            her: { x: yx, z: yz, facing: wr.yandereRig.group.rotation.y },
+            boxes: wr.builtWorld?.colliders ?? [],
+            eligible: p.chapter >= 3 || p.hiddenTension >= 0.54 || p.blackoutActive,
+            hiding: ps.hiding,
+            crouching: ps.crouching,
+            sprinting: isSprinting,
+            moving,
+            flashlight: p.flashlightOn,
+            chapter: p.chapter,
+            jealousy: p.jealousy ?? 0,
+            distrust: p.distrust ?? 0,
+            muted: Boolean(p.phoneMuted),
+            blackout: Boolean(p.blackoutActive),
+          });
+        } else if (stunned) {
+          Object.assign(stealth, createStealthMemory());
+        }
+        // Sem ver o jogador, ela segue até o último ponto conhecido
+        const known = !seesPlayer && (stealth.state === 'chasing' || stealth.state === 'searching') ? stealth.lastSeen : null;
+        const targetX = ps.lureTarget ? ps.lureTarget.x : known ? known.x : ps.x;
+        const targetZ = ps.lureTarget ? ps.lureTarget.z : known ? known.z : ps.z;
         const dx = targetX - yx;
         const dz = targetZ - yz;
         const tDist = Math.hypot(dx, dz);
 
-        // Smooth body facing & head tracking directly toward target
-        const targetRot = Math.atan2(dx, dz);
+        // Calma, ela varre o ambiente com o olhar; alerta, encara o alvo
+        const scanning = !endCfg && !p.peaceful && !ps.lureTarget && (stealth.state === 'calm' || stealth.state === 'searching');
+        const targetRot = Math.atan2(dx, dz) + (scanning ? Math.sin(timeSec * 0.7) * 1.7 : 0);
         wr.yandereRig.group.rotation.y += normalizeAngle(targetRot - wr.yandereRig.group.rotation.y) * (1 - Math.exp(-6 * dt));
         wr.yandereRig.lookAtPoint(targetX, targetZ);
 
@@ -738,16 +786,9 @@ export function SceneViewport({
           wr.yandereRig.group.position.set(wr.yanderePos[0], 0, wr.yanderePos[2]);
         } else {
           // Active chase mode (suppressed when stunned, distracted by coin, or player safely hidden)
-          const chaseEligible = p.chapter >= 3 || p.hiddenTension >= 0.54 || p.blackoutActive;
           const muteFactor = p.phoneMuted ? 0.8 : 1.0;
-          isChasingNow =
-            !p.interactionPaused &&
-            !ps.hiding &&
-            !ps.lureTarget &&
-            ps.yandereStunTimer <= 0 &&
-            chaseEligible &&
-            (dist < (p.chapter >= 5 || p.blackoutActive ? 13.6 : 9.2) * muteFactor || (!playerLookingAtHer && dist < 15.2 * muteFactor)) &&
-            !(ps.crouching && dist > 6.2);
+          isChasingNow = !p.interactionPaused && !ps.lureTarget && ps.yandereStunTimer <= 0 && stealth.state === 'chasing';
+          p.onAlertChange?.(stealth.state, Math.round(stealth.suspicion / 5) * 5);
 
           const activeExpr =
             ps.yandereStunTimer > 0
@@ -763,6 +804,8 @@ export function SceneViewport({
             !p.interactionPaused &&
             !ps.hiding &&
             !ps.lureTarget &&
+            !p.peaceful &&
+            stealth.state === 'calm' &&
             ps.yandereStunTimer <= 0 &&
             !playerLookingAtHer &&
             ps.yandereTeleportCooldown <= 0 &&
@@ -779,7 +822,7 @@ export function SceneViewport({
           }
 
           // When player is hiding during high tension, she creeps slowly past nearby peering around!
-          if (ps.hiding && !p.interactionPaused && ps.yandereStunTimer <= 0 && p.hiddenTension > 0.45 && dist > 3.2 && dist < 9.5) {
+          if (ps.hiding && stealth.state !== 'chasing' && !p.interactionPaused && ps.yandereStunTimer <= 0 && p.hiddenTension > 0.45 && dist > 3.2 && dist < 9.5) {
             const orbitAngle = timeSec * 0.55;
             const patrolX = THREE.MathUtils.clamp(ps.x + Math.cos(orbitAngle) * 3.4, locDef.bounds.minX + 0.6, locDef.bounds.maxX - 0.6);
             const patrolZ = THREE.MathUtils.clamp(ps.z + Math.sin(orbitAngle) * 3.4, locDef.bounds.minZ + 0.6, locDef.bounds.maxZ - 0.6);
@@ -793,9 +836,11 @@ export function SceneViewport({
               ps.yandereStunTimer <= 0 &&
               (ps.lureTarget
                 ? tDist > 0.9
+                : stealth.state === 'chasing' || stealth.state === 'searching'
+                ? tDist > (seesPlayer ? 1.4 : 0.3)
                 : !ps.hiding &&
                   dist > 1.52 &&
-                  (isChasingNow || p.chapter >= 4 || p.hiddenTension > 0.5 || !playerLookingAtHer));
+                  (p.chapter >= 4 || p.hiddenTension > 0.5 || !playerLookingAtHer));
 
             if (shouldMove) {
               const stealthFactor = ps.crouching ? 0.55 : 1.0;
@@ -849,7 +894,7 @@ export function SceneViewport({
         // Tense catch ambush ONLY when genuinely chasing & very close
         if (
           !p.interactionPaused &&
-          !ps.hiding &&
+          (!ps.hiding || stealth.sawHide) &&
           ps.yandereStunTimer <= 0 &&
           isChasingNow &&
           ps.yandereCatchCooldown <= 0 &&

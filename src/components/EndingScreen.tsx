@@ -19,6 +19,8 @@ import type {
   GameSettings,
   RelationshipId,
 } from '../types/game';
+import { buildEpilogue } from '../data/epilogues';
+import type { GameState } from '../types/game';
 import { ENDINGS, ENDINGS_ORDER } from '../data/story';
 import { ENDING_3D_CONFIGS } from '../data/deepLore';
 import { getRelationship } from '../data/customization';
@@ -33,6 +35,7 @@ interface EndingScreenProps {
   protagonist: CharacterConfig;
   yandere: CharacterConfig;
   relationship: RelationshipId;
+  runState: GameState;
   settings: GameSettings;
   unlockedCount: number;
   onReturnTitle: () => void;
@@ -44,6 +47,7 @@ export function EndingScreen({
   protagonist,
   yandere,
   relationship,
+  runState,
   settings,
   unlockedCount,
   onReturnTitle,
@@ -172,6 +176,7 @@ export function EndingScreen({
         protagonist={protagonist}
         yandere={yandere}
         settings={settings}
+        runState={runState}
         onReturnTitle={onReturnTitle}
         onOpenEndings={onOpenEndings}
       />
@@ -350,8 +355,8 @@ export function EndingScreen({
 
       {/* Full Epilogue Climax Overlay (can close and keep exploring 3D ending freely!) */}
       {climaxOpen && (
-        <div className="fixed inset-0 z-30 flex items-center justify-center bg-[#060208]/84 px-6 py-8">
-          <div className="max-w-xl w-full bg-[#120b14]/96 border border-white/14 rounded-2xl p-6 sm:p-8 text-center space-y-5 shadow-2xl">
+        <div className="fixed inset-0 z-30 flex items-center justify-center bg-[#060208]/84 px-6 py-8 overflow-y-auto">
+          <div className="max-w-xl w-full my-auto bg-[#120b14]/96 border border-white/14 rounded-2xl p-6 sm:p-8 text-center space-y-5 shadow-2xl">
             <div className="space-y-1">
               <div className="text-xs tracking-wide" style={{ color: def.accentColor }}>
                 Final {def.number} de {ENDINGS_ORDER.length} · {def.subtitle}
@@ -387,6 +392,12 @@ export function EndingScreen({
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
             ) : (
+              <>
+              <div className="space-y-2 text-left text-sm text-[#e8dce2] border-t border-white/12 pt-4">
+                {buildEpilogue(endingId, runState).map((line) => (
+                  <p key={line}>{line}</p>
+                ))}
+              </div>
               <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
                 {!cfg.isVictory && (
                   <button
@@ -425,6 +436,7 @@ export function EndingScreen({
                   <span>Voltar ao menu</span>
                 </button>
               </div>
+              </>
             )}
           </div>
         </div>

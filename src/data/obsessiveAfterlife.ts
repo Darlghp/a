@@ -29,6 +29,14 @@ export interface AfterlifeMeta {
   outsideWorldResponse: (p: string, y: string) => string;
 }
 
+export type AfterlifeOutcome = 'accept' | 'break' | 'heal';
+
+export const OUTCOME_LABELS: Record<AfterlifeOutcome, string> = {
+  accept: 'Ficar',
+  break: 'Partir',
+  heal: 'Recomeçar com ajuda',
+};
+
 export interface AfterlifeState {
   endingId: ObsessiveEndingId;
   day: number;
@@ -40,6 +48,7 @@ export interface AfterlifeState {
   memoriesUnlocked: string[];
   messages: PhoneMessage[];
   lastActivity?: string;
+  outcome?: AfterlifeOutcome;
 }
 
 export interface AfterlifeProp {
@@ -357,7 +366,8 @@ export const AFTERLIFE_PROPS: AfterlifeProp[] = [
 export function createInitialAfterlifeState(
   endingId: ObsessiveEndingId,
   protagName: string,
-  yandereName: string
+  yandereName: string,
+  run?: GameState
 ): AfterlifeState {
   const meta = AFTERLIFE_PROFILES[endingId];
   return {
@@ -365,8 +375,9 @@ export function createInitialAfterlifeState(
     day: 1,
     timePeriod: 'morning',
     location: meta.startingLocation,
-    bond: meta.initialBond,
-    defiance: meta.initialDefiance,
+    // A partida anterior influencia o ponto de partida
+    bond: Math.min(100, meta.initialBond + Math.round((run?.hidden.affectionIllusion ?? 0) / 8)),
+    defiance: Math.min(100, meta.initialDefiance + Math.min(20, (run?.clues.length ?? 0) * 3)),
     expression: meta.defaultExpression,
     memoriesUnlocked: [],
     messages: [
@@ -495,6 +506,7 @@ export interface AfterlifeEffect {
   unlockMemory?: string;
   moveTo?: LocationId;
   activityLabel?: string;
+  outcome?: AfterlifeOutcome;
 }
 
 export function buildAfterlifeDialogue(
@@ -518,6 +530,37 @@ export function buildAfterlifeDialogue(
   const uniqueLines = meta.uniqueTopicLines(p, y);
 
   const nodes: Record<string, DialogueNode & { afterlifeEffect?: AfterlifeEffect }> = {
+    decide: {
+      id: 'decide',
+      speaker: 'narrator',
+      text: `Dias suficientes passaram para ${p} saber o que quer. As opções dependem do vínculo (${afterlife.bond}) e da resistência (${afterlife.defiance}).`,
+      choices: [
+        ...(afterlife.bond >= 70 ? [{ id: 'dc_accept', label: 'Ficar, por vontade própria (vínculo 70+)', nextNodeId: 'end_accept' }] : []),
+        ...(afterlife.defiance >= 60 ? [{ id: 'dc_break', label: 'Ir embora de vez (resistência 60+)', nextNodeId: 'end_break' }] : []),
+        ...(afterlife.bond >= 45 && afterlife.defiance >= 35 ? [{ id: 'dc_heal', label: 'Pedir que ela aceite ajuda (vínculo 45+ e resistência 35+)', nextNodeId: 'end_heal' }] : []),
+        { id: 'dc_wait', label: 'Ainda não decidir', nextNodeId: 'hub' },
+      ],
+    },
+    end_accept: {
+      id: 'end_accept',
+      speaker: 'yandere',
+      expression: 'happy',
+      text: `Você podia ter dito não... e ficou. Eu vou destrancar a porta, ${p}. Só para ver você escolher voltar.`,
+      afterlifeEffect: { outcome: 'accept', unlockMemory: 'mem_outcome_accept' },
+    },
+    end_break: {
+      id: 'end_break',
+      speaker: 'narrator',
+      text: `Enquanto ${y} dorme, ${p} liga para a oficial Sato, pega o casaco e sai. Desta vez há alguém esperando do lado de fora.`,
+      afterlifeEffect: { outcome: 'break', unlockMemory: 'mem_outcome_break' },
+    },
+    end_heal: {
+      id: 'end_heal',
+      speaker: 'yandere',
+      expression: 'shy',
+      text: `“Ajuda...? E se descobrirem que tem algo errado comigo?” Ela demora muito. “Se você ligar para alguém, eu não vou impedir.” A porta fica aberta, e os dois vão precisar de tempo, separados.`,
+      afterlifeEffect: { outcome: 'heal', unlockMemory: 'mem_outcome_heal' },
+    },
     hub: {
       id: 'hub',
       speaker: 'yandere',
@@ -529,6 +572,9 @@ export function buildAfterlifeDialogue(
           ? `Você está com aquele olhar quieto de novo, ${p}... está planejando alguma bobagem? Vem cá e conversa comigo direito.`
           : meta.moodLine(p, y),
       choices: [
+        ...(afterlife.day >= 2 && !afterlife.outcome
+          ? [{ id: 'af_decide', label: 'Decidir o rumo de vocês', nextNodeId: 'decide' }]
+          : []),
         {
           id: 'af_act_meal',
           label: isMorning ? 'Tomar café da manhã feito por ela' : isNight ? 'Jantar à meia-luz com ela' : 'Almoçar / lanchar juntos',

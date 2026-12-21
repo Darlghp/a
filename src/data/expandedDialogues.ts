@@ -106,6 +106,14 @@ const LOCATION_DEEP_LINES: Record<LocationId, (p: string, y: string) => {
     choiceB: 'Dizer que vai direto para casa hoje.',
     replyB: `Ótimo. Eu vou uns dez passos atrás. Se você correr, eu vou achar que estamos brincando de pega-pega.`,
   }),
+  station: (p) => ({
+    line1: `Os trilhos fazem um som bonito antes de o trem chegar... só que hoje não vai chegar nenhum, ${p}.`,
+    line2: `Você olha muito para o fim da linha. O que tem lá que não tem aqui?`,
+    choiceA: 'Dizer que só veio ver os trens.',
+    replyA: `Então vamos ver juntos. Todas as noites, se você quiser. Daqui, deste lado da plataforma.`,
+    choiceB: 'Perguntar se ela já pensou em viajar.',
+    replyB: `Já. Comprei duas passagens na minha cabeça há muito tempo. Nenhuma delas é de volta.`,
+  }),
   school_gate: (p) => ({
     line1: `O relógio do portão sempre parece parar quando você chega atrasado.`,
     line2: `Eu já conferi o seu armário de sapatos hoje. Havia poeira demais... eu limpei tudo e deixei um bilhetinho dobrado bem no canto.`,

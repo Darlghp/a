@@ -14,7 +14,8 @@ export type LocationId =
   | 'classroom'
   | 'library'
   | 'rooftop'
-  | 'yandere_home';
+  | 'yandere_home'
+  | 'station';
 
 export type TimePeriod =
   | 'morning'

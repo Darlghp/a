@@ -1,3 +1,4 @@
+import img_location_rooftop_dusk from '../assets/images/location_rooftop_dusk_1797814102328.jpg';
 import type {
   InventoryItem,
   LocationId,
@@ -406,6 +407,7 @@ export const LOCATIONS: Record<LocationId, LocationDef> = {
     bounds: { minX: -12, maxX: 12, minZ: -15, maxZ: 15 },
     spawn: [0, 0, 10],
     doors: [
+      { id: 'to_station', label: 'Estação de Trem', target: 'station', pos: [0, 0, 13.6], spawnAt: [0, 0, 6.5], requireChapter: 4, lockedMessage: 'A estação está fechada para obras. Volte no Capítulo 4.' },
       { id: 'to_home', label: 'Sua Casa', target: 'player_home', pos: [-8.2, 0, 6.2], spawnAt: [0, 0, 3.8] },
       { id: 'to_konbini', label: 'Konbini & Ramen', target: 'konbini', pos: [8.2, 0, 1.5], spawnAt: [0, 0, 4.0] },
       { id: 'to_park', label: 'Parque das Cerejeiras', target: 'park', pos: [-8.2, 0, -6.5], spawnAt: [7.0, 0, 0] },
@@ -690,7 +692,29 @@ export const LOCATIONS: Record<LocationId, LocationDef> = {
     yandereSpot: [4.5, 0, -4.5],
     yandereAltSpot: [-3.0, 0, -5.2],
     ambientType: 'rooftop',
-    backdropImage: '/src/assets/images/location_rooftop_dusk_1797814102328.jpg',
+    backdropImage: img_location_rooftop_dusk,
+  },
+  station: {
+    id: 'station',
+    name: 'Estação de Trem',
+    subtitle: 'Plataforma única',
+    indoor: false,
+    bounds: { minX: -13, maxX: 13, minZ: -5.5, maxZ: 8 },
+    spawn: [0, 0, 6.5],
+    doors: [
+      { id: 'station_to_street', label: 'Voltar para a Rua Sakura', target: 'street', pos: [0, 0, 7.6], spawnAt: [0, 0, 10] },
+    ],
+    clues: [
+      { id: 'st_timetable', label: 'Quadro de horários', pos: [-9.5, 0, 3.5], minChapter: 4, hideIfFlag: 'found_timetable', sceneId: 'clue_timetable' },
+      { id: 'st_locker', label: 'Guarda-volumes', pos: [10.5, 0, 3.5], minChapter: 4, hideIfFlag: 'found_station_locker', sceneId: 'clue_station_locker' },
+    ],
+    hidingSpots: [
+      { id: 'hide_st_kiosk', label: 'Esconder-se atrás do quiosque', pos: [-5, 0, 0.2] },
+      { id: 'hide_st_train', label: 'Esconder-se entre os vagões', pos: [0, 0, -4.6] },
+    ],
+    yandereSpot: [8, 0, -2],
+    yandereAltSpot: [-9, 0, -1],
+    ambientType: 'street',
   },
   yandere_home: {
     id: 'yandere_home',
@@ -739,4 +763,5 @@ export const ALL_LOCATIONS: LocationId[] = [
   'library',
   'rooftop',
   'yandere_home',
+  'station',
 ];
