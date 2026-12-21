@@ -11,6 +11,10 @@ import type {
   TimePeriod,
   YandereExpression,
 } from '../types/game';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { createStealthMemory, updateStealth, type AlertState } from '../engine/stealth';
 import { LIGHTING_BY_TIME, LOCATIONS, NPC_PROFILES } from '../data/world';
 import { CASSETTE_TAPES, ENDING_3D_CONFIGS } from '../data/deepLore';
@@ -138,6 +142,9 @@ export function SceneViewport({
   const [contextLost, setContextLost] = useState(false);
   const [isHiding, setIsHiding] = useState(false);
   const stealthRef = useRef(createStealthMemory());
+  const composerRef = useRef<EffectComposer | null>(null);
+  const fpsRef = useRef<HTMLDivElement | null>(null);
+  const fpsCounter = useRef({ frames: 0, since: 0 });
   const [flashBurst, setFlashBurst] = useState(false);
 
   const propsRef = useRef({
@@ -538,6 +545,7 @@ export function SceneViewport({
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
+      composerRef.current?.setSize(w, h);
     };
     window.addEventListener('resize', onResize);
 
@@ -1047,7 +1055,7 @@ export function SceneViewport({
       const sy = shake > 0 ? Math.cos(timeSec * 28) * shake : 0;
 
       // Dynamic FOV surge & subtle Dutch angle tilt when sprinting/chased/low sanity
-      const targetFov = isChasingNow ? 69 : isSprinting && moving ? 66.5 : ps.hiding ? 54 : 62;
+      const targetFov = (isChasingNow ? 69 : isSprinting && moving ? 66.5 : ps.hiding ? 54 : 62) + p.settings.fovOffset;
       if (Math.abs(camera.fov - targetFov) > 0.05) {
         camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, 1 - Math.exp(-5 * dt));
         camera.updateProjectionMatrix();
@@ -1180,7 +1188,16 @@ export function SceneViewport({
         p.onChaseStateChange?.(isChasingNow, currentYandereDist);
       }
 
-      renderer.render(scene, camera);
+      if (composerRef.current && p.settings.graphicsQuality === 'high') composerRef.current.render();
+      else renderer.render(scene, camera);
+
+      const counter = fpsCounter.current;
+      counter.frames += 1;
+      if (now - counter.since >= 500) {
+        if (fpsRef.current) fpsRef.current.textContent = `${Math.round((counter.frames * 1000) / (now - counter.since))} FPS`;
+        counter.frames = 0;
+        counter.since = now;
+      }
 
       if (isSoftwareGl) afterDraw(tick);
       else frameId = requestAnimationFrame(tick);
@@ -1205,6 +1222,9 @@ export function SceneViewport({
       wr?.yandereRig?.dispose();
       wr?.npcRigs.forEach((n) => n.rig.dispose());
       wr?.textures?.dispose();
+      composerRef.current?.passes.forEach((pass) => pass.dispose?.());
+      composerRef.current?.dispose();
+      composerRef.current = null;
       renderer.dispose();
     };
   }, []);
@@ -1229,7 +1249,7 @@ export function SceneViewport({
     wr.hemiLight.color.set(endCfg ? endCfg.ambientHex : lightCfg.hemiSky);
     wr.hemiLight.groundColor.set(endCfg ? endCfg.fogColor : lightCfg.hemiGround);
     wr.hemiLight.intensity = endCfg ? (endCfg.isVictory ? 0.72 : 0.42) : location === 'yandere_home' ? 0.35 : lightCfg.hemiIntensity;
-    wr.renderer.toneMappingExposure = endCfg ? endCfg.exposure : lightCfg.exposure;
+    wr.renderer.toneMappingExposure = (endCfg ? endCfg.exposure : lightCfg.exposure) * propsRef.current.settings.brightness;
 
     if (wr.builtWorld) {
       wr.scene.remove(wr.builtWorld.group);
@@ -1297,6 +1317,33 @@ export function SceneViewport({
     }
   }, [location, timePeriod, protagonist, yandere, chapter, endingId]);
 
+  // Brilho: ajusta a exposição sem reconstruir o cenário
+  useEffect(() => {
+    const wr = worldRef.current;
+    if (!wr) return;
+    const endCfg = endingId ? ENDING_3D_CONFIGS[endingId] : null;
+    wr.renderer.toneMappingExposure = (endCfg ? endCfg.exposure : LIGHTING_BY_TIME[timePeriod].exposure) * settings.brightness;
+  }, [settings.brightness, timePeriod, endingId]);
+
+  // Qualidade gráfica: resolução, sombras e brilho difuso (bloom)
+  useEffect(() => {
+    const wr = worldRef.current;
+    if (!wr || isSoftwareGl) return;
+    const quality = settings.graphicsQuality;
+    const ratio = Math.min(window.devicePixelRatio, quality === 'low' ? 1 : quality === 'medium' ? 1.5 : 2);
+    wr.renderer.setPixelRatio(ratio);
+    wr.sunLight.castShadow = quality !== 'low';
+    if (quality === 'high' && !composerRef.current) {
+      const size = wr.renderer.getSize(new THREE.Vector2());
+      const composer = new EffectComposer(wr.renderer);
+      composer.addPass(new RenderPass(wr.scene, wr.camera));
+      composer.addPass(new UnrealBloomPass(size, 0.2, 0.35, 0.92));
+      composer.addPass(new OutputPass());
+      composerRef.current = composer;
+    }
+    composerRef.current?.setPixelRatio(ratio);
+  }, [settings.graphicsQuality]);
+
   return (
     <div className="relative w-full h-full">
       <div ref={mountRef} className="w-full h-full" />
@@ -1357,6 +1404,9 @@ export function SceneViewport({
       )}
 
       {/* Stealth Hiding Slit Overlay */}
+      {settings.showFps && (
+        <div ref={fpsRef} className="absolute bottom-1 right-2 text-[10px] text-white/80 tabular-nums pointer-events-none" />
+      )}
       {isHiding && !interactionPaused && (
         <div
           className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-between"

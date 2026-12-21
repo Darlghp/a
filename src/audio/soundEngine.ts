@@ -19,6 +19,10 @@ class SoundEngine {
     mouseSensitivity: 1.0,
     invertY: false,
     showControlsHint: true,
+    graphicsQuality: 'high',
+    brightness: 1,
+    fovOffset: 0,
+    showFps: false,
   };
 
   public applySettings(settings: GameSettings): void {

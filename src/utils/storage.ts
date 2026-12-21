@@ -12,6 +12,10 @@ export const DEFAULT_SETTINGS: GameSettings = {
   mouseSensitivity: 1.0,
   invertY: false,
   showControlsHint: true,
+  graphicsQuality: 'high',
+  brightness: 1,
+  fovOffset: 0,
+  showFps: false,
 };
 
 export function loadSettings(): GameSettings {

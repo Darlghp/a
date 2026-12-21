@@ -1,3 +1,4 @@
+import { ExtraSettings } from './ExtraSettings';
 import { useState } from 'react';
 import { Award, CheckCircle2, Circle, Disc3, Lock, MapPin, Save, Trash2, X } from 'lucide-react';
 import type {
@@ -246,6 +247,7 @@ export function SettingsModal({
             className="accent-[#b81d38] w-4 h-4"
           />
         </label>
+        <ExtraSettings settings={settings} onChange={onChange} />
       </div>
     </ModalFrame>
   );

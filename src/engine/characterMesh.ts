@@ -407,10 +407,10 @@ export function buildCharacterMesh(
   const hairMat = trackMat(
     new THREE.MeshPhysicalMaterial({
       color: config.hairColor,
-      roughness: 0.34,
-      metalness: 0.14,
-      clearcoat: 0.32,
-      clearcoatRoughness: 0.4,
+      roughness: 0.62,
+      metalness: 0.04,
+      clearcoat: 0.12,
+      clearcoatRoughness: 0.6,
     })
   );
   const hairHaloMat = trackMat(

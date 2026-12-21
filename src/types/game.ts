@@ -272,6 +272,10 @@ export interface GameSettings {
   mouseSensitivity: number; // 0.5-2
   invertY: boolean;
   showControlsHint: boolean;
+  graphicsQuality: 'low' | 'medium' | 'high';
+  brightness: number; // 0.7-1.5
+  fovOffset: number; // graus somados ao campo de visão
+  showFps: boolean;
 }
 
 export interface ChapterGoal {
