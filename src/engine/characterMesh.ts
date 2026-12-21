@@ -797,21 +797,24 @@ export function buildCharacterMesh(
 
   const facePlane = new THREE.Mesh(
     trackGeo(new THREE.SphereGeometry(0.216, 24, 20, -Math.PI * 0.35, Math.PI * 0.7, Math.PI * 0.24, Math.PI * 0.56)),
-    trackMat(new THREE.MeshStandardMaterial({ map: faceTexture, roughness: 0.62 }))
+    trackMat(new THREE.MeshStandardMaterial({ map: faceTexture, roughness: 0.62, emissive: '#ffffff', emissiveMap: faceTexture, emissiveIntensity: 0.22 }))
   );
   facePlane.scale.set(0.98, 1.03, 0.96);
   facePlane.rotation.y = Math.PI / 2;
   headGroup.add(facePlane);
 
-  // Sculpted hair cap + glossy anime halo sheen ring
-  const hairCap = new THREE.Mesh(
-    trackGeo(new THREE.SphereGeometry(0.23, 24, 18, 0, Math.PI * 2, 0, Math.PI * 0.6)),
-    hairMat
-  );
-  hairCap.scale.set(1.0, 1.04, 1.0);
-  hairCap.position.y = 0.018;
-  hairCap.castShadow = true;
-  headGroup.add(hairCap);
+  // Cabelo em duas partes: topo inteiro e laterais/nuca, deixando o rosto aberto
+  const faceGap = Math.PI * 0.37;
+  for (const geo of [
+    new THREE.SphereGeometry(0.23, 24, 10, 0, Math.PI * 2, 0, Math.PI * 0.27),
+    new THREE.SphereGeometry(0.23, 24, 12, Math.PI / 2 + faceGap, Math.PI * 2 - faceGap * 2, Math.PI * 0.27, Math.PI * 0.36),
+  ]) {
+    const hairCap = new THREE.Mesh(trackGeo(geo), hairMat);
+    hairCap.scale.set(1.0, 1.04, 1.0);
+    hairCap.position.y = 0.018;
+    hairCap.castShadow = true;
+    headGroup.add(hairCap);
+  }
 
   // Classic anime glossy crown highlight arc
   const hairHalo = new THREE.Mesh(
@@ -823,16 +826,13 @@ export function buildCharacterMesh(
   hairHalo.position.set(0, 0.145, 0.055);
   headGroup.add(hairHalo);
 
-  // Tapered multi-strand anime bangs
+  // Franja: mechas arredondadas e sobrepostas, acompanhando a testa
+  const fringeGeo = trackGeo(new THREE.SphereGeometry(0.062, 12, 10));
   for (let i = -2; i <= 2; i++) {
-    const strand = new THREE.Mesh(
-      trackGeo(new THREE.ConeGeometry(0.058, i === 0 ? 0.17 : 0.19, 8)),
-      hairMat
-    );
-    strand.rotation.x = Math.PI + 0.22;
-    strand.rotation.z = i * 0.08;
-    strand.scale.set(1.0, 1.0, 0.45);
-    strand.position.set(i * 0.068, 0.115, 0.195 - Math.abs(i) * 0.014);
+    const strand = new THREE.Mesh(fringeGeo, hairMat);
+    strand.scale.set(0.8, i === 0 ? 1.0 : 1.12, 0.42);
+    strand.position.set(i * 0.062, 0.15, 0.172 - i * i * 0.012);
+    strand.rotation.set(-0.5, i * 0.28, i * 0.22);
     headGroup.add(strand);
   }
 
@@ -842,8 +842,8 @@ export function buildCharacterMesh(
       trackGeo(new THREE.CapsuleGeometry(0.042, isFemale ? 0.34 : 0.16, 6, 10)),
       hairMat
     );
-    lock.scale.set(0.85, 1.0, 0.72);
-    lock.position.set(side * 0.195, isFemale ? -0.05 : 0.03, 0.125);
+    lock.scale.set(0.6, 1.0, 0.55);
+    lock.position.set(side * 0.207, isFemale ? -0.05 : 0.03, 0.09);
     lock.rotation.z = side * -0.08;
     headGroup.add(lock);
   }

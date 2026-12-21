@@ -97,6 +97,7 @@ import { buildStageMessage, obsessionStage } from './data/obsession';
 import { describeConsequence } from './data/consequences';
 import { STATION_SCENE_IDS, buildStationScene } from './data/station';
 import type { AlertState } from './engine/stealth';
+import { SurvivalKit } from './components/SurvivalKit';
 import { ProximityRadar } from './components/ProximityRadar';
 
 type ModalId =
@@ -263,6 +264,9 @@ export default function App() {
   const [throwCoinSignal, setThrowCoinSignal] = useState(0);
   const [flashStunSignal, setFlashStunSignal] = useState(0);
   const [isHiding, setIsHiding] = useState(false);
+  const [battery, setBattery] = useState(100);
+  const [alarmSignal, setAlarmSignal] = useState(0);
+  const [alarmWait, setAlarmWait] = useState(0);
   const [alert, setAlert] = useState<{ state: AlertState; suspicion: number }>({ state: 'calm', suspicion: 0 });
   const [whisperText, setWhisperText] = useState<string | null>(null);
   const [flashPhrase, setFlashPhrase] = useState<string | null>(null);
@@ -423,6 +427,8 @@ export default function App() {
   }, [showToast]);
 
   const handleStartNewGame = () => {
+    setBattery(100);
+    setAlarmWait(0);
     const fresh = createInitialGameState(draftProtag, draftYandere, draftRel);
     setGameState(fresh);
     setSpawnOverride(LOCATIONS[fresh.location].spawn);
@@ -441,6 +447,8 @@ export default function App() {
   const handleContinue = () => {
     const latest = getLatestSave();
     if (!latest) return;
+    setBattery(100);
+    setAlarmWait(0);
     soundEngine.ensureInit();
     setGameState({
       ...latest.state,
@@ -930,6 +938,64 @@ export default function App() {
     return () => window.clearInterval(id);
   }, [isHiding, holdingBreath]);
 
+  // Kit de sobrevivência: chá, alarme e bateria da lanterna
+  const teaLeft = [1, 2].filter((n) => !gameState.flags.includes(`tea_${gameState.chapter}_${n}`)).length;
+
+  const handleTea = useCallback(() => {
+    if (teaLeft === 0) return;
+    soundEngine.playClue();
+    setGameState((prev) => ({
+      ...prev,
+      sanity: Math.min(100, prev.sanity + 30),
+      flags: [...prev.flags, `tea_${prev.chapter}_${3 - teaLeft}`],
+    }));
+    showToast('Um gole de chá. Calma +30.');
+  }, [teaLeft, showToast]);
+
+  const handleAlarm = useCallback(() => {
+    if (alarmWait > 0) return;
+    setAlarmSignal((n) => n + 1);
+    setAlarmWait(45);
+    showToast('Alarme armado aqui. Saia de perto: toca em 4 segundos.');
+  }, [alarmWait, showToast]);
+
+  const paused = Boolean(activeDialogue) || modal !== 'none' || struggleActive;
+
+  useEffect(() => {
+    if (phase !== 'playing' || paused) return;
+    const id = window.setInterval(() => {
+      setAlarmWait((w) => Math.max(0, w - 1));
+      setBattery((b) => Math.max(0, Math.min(100, b + (flashlightOn ? -1.5 : 0.7))));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [phase, paused, flashlightOn]);
+
+  useEffect(() => {
+    if (battery === 0 && flashlightOn) {
+      setFlashlightOn(false);
+      showToast('A bateria da lanterna acabou. Desligada, ela recarrega aos poucos.');
+    }
+  }, [battery, flashlightOn, showToast]);
+
+  useEffect(() => {
+    if (phase !== 'playing') return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.repeat || paused || e.target instanceof HTMLInputElement) return;
+      if (e.code === 'KeyY') handleTea();
+      if (e.code === 'KeyK') handleAlarm();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [phase, paused, handleTea, handleAlarm]);
+
+  const focusId = !activeDialogue
+    ? null
+    : activeDialogue.sceneId.startsWith('npc_')
+    ? activeDialogue.sceneId.slice(4)
+    : activeDialogue.sceneId.startsWith('yandere')
+    ? 'yandere'
+    : null;
+
   // Ela manda mensagem quando a obsessão sobe de estágio
   useEffect(() => {
     if (phase !== 'playing' || activeDialogue) return;
@@ -1118,6 +1184,9 @@ export default function App() {
           </div>
         </div>
       )}
+      {!paused && (
+        <SurvivalKit battery={battery} teaLeft={teaLeft} alarmWait={alarmWait} onTea={handleTea} onAlarm={handleAlarm} />
+      )}
       <SceneViewport
         location={gameState.location}
         timePeriod={gameState.timePeriod}
@@ -1132,7 +1201,9 @@ export default function App() {
         onAlertChange={(state, suspicion) =>
           setAlert((prev) => (prev.state === state && prev.suspicion === suspicion ? prev : { state, suspicion }))
         }
-        flashlightOn={flashlightOn}
+        flashlightOn={flashlightOn && battery > 0}
+        focusId={focusId}
+        alarmSignal={alarmSignal}
         lookBehind={lookBehind}
         phoneMuted={gameState.phoneMuted}
         sanity={gameState.sanity}

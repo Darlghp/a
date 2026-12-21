@@ -57,6 +57,8 @@ interface SceneViewportProps {
   onSanityDrain?: (delta: number) => void;
   jealousy?: number;
   distrust?: number;
+  focusId?: string | null; // personagem que a câmera enquadra durante a conversa
+  alarmSignal?: number;
   peaceful?: boolean; // sem perseguição (pós-final)
   onAlertChange?: (state: AlertState, suspicion: number) => void;
   onHidingChange?: (hiding: boolean, spotLabel?: string) => void;
@@ -128,6 +130,8 @@ export function SceneViewport({
   jealousy,
   distrust,
   peaceful,
+  focusId,
+  alarmSignal,
   onAlertChange,
   onHidingChange,
   onStunFeedback,
@@ -142,6 +146,7 @@ export function SceneViewport({
   const [contextLost, setContextLost] = useState(false);
   const [isHiding, setIsHiding] = useState(false);
   const stealthRef = useRef(createStealthMemory());
+  const alarmRef = useRef<{ x: number; z: number; delay: number } | null>(null);
   const composerRef = useRef<EffectComposer | null>(null);
   const fpsRef = useRef<HTMLDivElement | null>(null);
   const fpsCounter = useRef({ frames: 0, since: 0 });
@@ -171,6 +176,7 @@ export function SceneViewport({
     jealousy,
     distrust,
     peaceful,
+    focusId,
     onAlertChange,
     onHidingChange,
     onStunFeedback,
@@ -206,6 +212,7 @@ export function SceneViewport({
     jealousy,
     distrust,
     peaceful,
+    focusId,
     onAlertChange,
     onHidingChange,
     onStunFeedback,
@@ -287,10 +294,18 @@ export function SceneViewport({
     playerStateRef.current.lureTarget = null;
     playerStateRef.current.yandereStunTimer = 0;
     stealthRef.current = createStealthMemory();
+    alarmRef.current = null;
     propsRef.current.onAlertChange?.('calm', 0);
     setIsHiding(false);
     propsRef.current.onHidingChange?.(false);
   }, [location, spawnPos[0], spawnPos[2]]);
+
+  // Alarme de distração: o celular toca alguns segundos depois, onde foi deixado
+  useEffect(() => {
+    if (!alarmSignal) return;
+    const ps = playerStateRef.current;
+    alarmRef.current = { x: ps.x, z: ps.z, delay: 4 };
+  }, [alarmSignal]);
 
   // Coin lure throw trigger
   useEffect(() => {
@@ -679,6 +694,18 @@ export function SceneViewport({
         wr.playerRig.group.rotation.y = p.cameraMode === 'first_person' ? ps.camYaw : ps.facingYaw;
         wr.playerRig.group.visible = p.cameraMode === 'third_person' && !ps.hiding;
         wr.playerRig.setWalkPhase(ps.walkPhase, speedNow > 0.35 ? 1 : 0, timeSec);
+      }
+
+      if (alarmRef.current && !p.interactionPaused) {
+        alarmRef.current.delay -= dt;
+        if (alarmRef.current.delay <= 0) {
+          ps.lureTarget = { x: alarmRef.current.x, z: alarmRef.current.z, timer: 9 };
+          wr?.lureRing?.position.set(alarmRef.current.x, 0.06, alarmRef.current.z);
+          if (wr?.lureRing) wr.lureRing.visible = true;
+          stealthRef.current = createStealthMemory();
+          alarmRef.current = null;
+          soundEngine.playNotification();
+        }
       }
 
       // Coin lure timer & ripple animation
@@ -1186,6 +1213,20 @@ export function SceneViewport({
         }
         p.onPlayerMove?.([ps.x, 0, ps.z], ps.camYaw, wr ? [wr.yanderePos[0], 0, wr.yanderePos[2]] : undefined);
         p.onChaseStateChange?.(isChasingNow, currentYandereDist);
+      }
+
+      // Durante a conversa, enquadra o rosto de quem fala
+      if (p.focusId && wr) {
+        const npc = wr.npcRigs.find((n) => n.id === p.focusId);
+        const target = p.focusId === 'yandere' ? wr.yanderePos : npc?.pos;
+        const rig = p.focusId === 'yandere' ? wr.yandereRig : npc?.rig;
+        if (target && rig) {
+          const facing = Math.atan2(ps.x - target[0], ps.z - target[2]);
+          rig.group.rotation.y = facing;
+          if (wr.playerRig) wr.playerRig.group.visible = false;
+          camera.position.set(target[0] + Math.sin(facing) * 1.25, 1.52, target[2] + Math.cos(facing) * 1.25);
+          camera.lookAt(target[0], 1.27, target[2]);
+        }
       }
 
       if (composerRef.current && p.settings.graphicsQuality === 'high') composerRef.current.render();
