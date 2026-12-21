@@ -797,7 +797,7 @@ export function buildCharacterMesh(
 
   const facePlane = new THREE.Mesh(
     trackGeo(new THREE.SphereGeometry(0.216, 24, 20, -Math.PI * 0.35, Math.PI * 0.7, Math.PI * 0.24, Math.PI * 0.56)),
-    trackMat(new THREE.MeshStandardMaterial({ map: faceTexture, roughness: 0.62, emissive: '#ffffff', emissiveMap: faceTexture, emissiveIntensity: 0.22 }))
+    trackMat(new THREE.MeshStandardMaterial({ map: faceTexture, roughness: 0.62, emissive: '#ffffff', emissiveMap: faceTexture, emissiveIntensity: 0.15 }))
   );
   facePlane.scale.set(0.98, 1.03, 0.96);
   facePlane.rotation.y = Math.PI / 2;

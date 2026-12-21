@@ -97,6 +97,7 @@ import { buildStageMessage, obsessionStage } from './data/obsession';
 import { describeConsequence } from './data/consequences';
 import { STATION_SCENE_IDS, buildStationScene } from './data/station';
 import type { AlertState } from './engine/stealth';
+import { activeRule, buildGiftScene, chaseLine, note, pickRule } from './data/devotion';
 import { SurvivalKit } from './components/SurvivalKit';
 import { ProximityRadar } from './components/ProximityRadar';
 
@@ -350,6 +351,18 @@ export default function App() {
   const advanceChapter = useCallback(() => {
     setGameState((prev) => {
       if (prev.chapter >= 7) return prev;
+      const obeyed = activeRule(prev);
+      if (obeyed) {
+        prev = {
+          ...prev,
+          hidden: {
+            ...prev.hidden,
+            affectionIllusion: Math.min(100, prev.hidden.affectionIllusion + 8),
+            distrust: Math.max(0, prev.hidden.distrust - 6),
+          },
+          messages: [...prev.messages, note(prev, `ruleok_${prev.chapter}`, 'Você obedeceu. Eu sabia que você me amava do mesmo jeito.')],
+        };
+      }
       if (prev.flags.includes('ob_promise')) {
         prev = {
           ...prev,
@@ -996,6 +1009,72 @@ export default function App() {
     ? 'yandere'
     : null;
 
+  // Regra dela: nasce uma por capítulo quando a obsessão é alta
+  const rule = activeRule(gameState);
+  const talkingTo = activeDialogue?.sceneId.startsWith('npc_') ? (activeDialogue.sceneId.slice(4) as NpcId) : null;
+
+  useEffect(() => {
+    if (phase !== 'playing' || activeDialogue) return;
+    const next = pickRule(gameState);
+    if (!next) return;
+    soundEngine.playNotification();
+    setGameState((prev) => ({
+      ...prev,
+      flags: [...prev.flags, `rule:${prev.chapter}:${next.id}`],
+      messages: [...prev.messages, note(prev, `rule_${prev.chapter}`, `Uma regrinha, só entre nós: ${next.text} Promete?`)],
+    }));
+    showToast(`Regra dela: ${next.text}`);
+  }, [phase, activeDialogue, gameState.chapter, gameState.hidden.obsession, gameState.flags, showToast]);
+
+  useEffect(() => {
+    if (phase !== 'playing' || !rule) return;
+    if (!rule.broken({ location: gameState.location, muted: gameState.phoneMuted, talkingTo })) return;
+    soundEngine.playPanicStatic(0.3);
+    setGameState((prev) => ({
+      ...prev,
+      flags: [...prev.flags, `rulebroken:${prev.chapter}`],
+      hidden: {
+        ...prev.hidden,
+        obsession: Math.min(100, prev.hidden.obsession + 10),
+        jealousy: Math.min(100, prev.hidden.jealousy + 12),
+        distrust: Math.min(100, prev.hidden.distrust + 8),
+      },
+      messages: [...prev.messages, note(prev, `rulebroken_${prev.chapter}`, 'Você quebrou a nossa regra. Tudo bem. Eu vou aí te ensinar de novo, com todo o carinho.')],
+    }));
+    showToast('Você quebrou a regra dela.');
+  }, [phase, rule, gameState.location, gameState.phoneMuted, talkingTo, showToast]);
+
+  // Presente dela: um por capítulo, depois de alguns segundos explorando
+  useEffect(() => {
+    if (phase !== 'playing' || activeDialogue || modal !== 'none' || struggleActive) return;
+    if (gameState.hidden.obsession < 35 || gameState.chapter >= 7 || gameState.flags.includes(`gift:${gameState.chapter}`)) return;
+    if (alert.state !== 'calm') return;
+    const id = window.setTimeout(() => openScene('gift', buildGiftScene(gameState)), 25000);
+    return () => window.clearTimeout(id);
+  }, [phase, activeDialogue, modal, struggleActive, alert.state, gameState.location, gameState.chapter, gameState.hidden.obsession, gameState.flags, openScene]);
+
+  // Falas dela durante a perseguição e a busca
+  const [chaseText, setChaseText] = useState<string | null>(null);
+  useEffect(() => {
+    const hunting = alert.state === 'chasing' || alert.state === 'searching';
+    if (phase !== 'playing' || !hunting || activeDialogue) {
+      setChaseText(null);
+      return;
+    }
+    const speak = () => setChaseText(chaseLine(gameState.hidden.obsession, alert.state === 'searching'));
+    speak();
+    const id = window.setInterval(speak, 3800);
+    return () => window.clearInterval(id);
+  }, [phase, alert.state, activeDialogue, gameState.hidden.obsession]);
+
+  const handleChaseEvent = useCallback(
+    (event: 'lunge' | 'found') => {
+      soundEngine.playHeartbeat(1);
+      showToast(event === 'lunge' ? 'Ela vai avançar! Saia da frente!' : '“Achei você.” Prenda a respiração da próxima vez.');
+    },
+    [showToast]
+  );
+
   // Ela manda mensagem quando a obsessão sobe de estágio
   useEffect(() => {
     if (phase !== 'playing' || activeDialogue) return;
@@ -1184,6 +1263,17 @@ export default function App() {
           </div>
         </div>
       )}
+      {rule && !paused && (
+        <div className="fixed left-4 top-[310px] z-20 w-40 bg-[#2a0a16]/90 border border-[#ff6b8f]/40 rounded-xl px-2.5 py-2 text-[11px] text-[#ffdbe4] pointer-events-none">
+          <div className="font-semibold text-[#ff8aa6]">Regra dela</div>
+          {rule.text}
+        </div>
+      )}
+      {chaseText && !paused && (
+        <p className="fixed top-36 left-1/2 -translate-x-1/2 z-20 w-[80vw] max-w-md text-center italic text-base text-[#ffc2d1] drop-shadow-[0_2px_6px_rgba(0,0,0,1)] pointer-events-none">
+          “{chaseText}”
+        </p>
+      )}
       {!paused && (
         <SurvivalKit battery={battery} teaLeft={teaLeft} alarmWait={alarmWait} onTea={handleTea} onAlarm={handleAlarm} />
       )}
@@ -1204,6 +1294,9 @@ export default function App() {
         flashlightOn={flashlightOn && battery > 0}
         focusId={focusId}
         alarmSignal={alarmSignal}
+        obsession={gameState.hidden.obsession}
+        holdingBreath={holdingBreath}
+        onChaseEvent={handleChaseEvent}
         lookBehind={lookBehind}
         phoneMuted={gameState.phoneMuted}
         sanity={gameState.sanity}

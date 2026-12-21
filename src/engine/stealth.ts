@@ -114,3 +114,30 @@ export function updateStealth(m: StealthMemory, i: StealthInput): boolean {
   }
   return visible;
 }
+
+export interface LungeMemory { phase: 'ready' | 'windup' | 'dash' | 'rest'; timer: number }
+
+export const createLunge = (): LungeMemory => ({ phase: 'ready', timer: 0 });
+
+/** Investida: ela para por um instante (aviso) e dispara. Devolve o multiplicador de velocidade. */
+export function updateLunge(l: LungeMemory, chasing: boolean, dist: number, obsession: number, dt: number): number {
+  if (!chasing) {
+    l.phase = 'ready';
+    l.timer = 0;
+    return 1;
+  }
+  l.timer -= dt;
+  if (l.phase === 'ready' && obsession >= 45 && dist > 3 && dist < 8) {
+    l.phase = 'windup';
+    l.timer = 0.8;
+  } else if (l.phase === 'windup' && l.timer <= 0) {
+    l.phase = 'dash';
+    l.timer = 0.9;
+  } else if (l.phase === 'dash' && l.timer <= 0) {
+    l.phase = 'rest';
+    l.timer = 7;
+  } else if (l.phase === 'rest' && l.timer <= 0) {
+    l.phase = 'ready';
+  }
+  return l.phase === 'windup' ? 0.15 : l.phase === 'dash' ? 2.4 : 1;
+}

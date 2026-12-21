@@ -33,6 +33,11 @@ export function buildEpilogue(endingId: EndingId, s: GameState): string[] {
   if (s.flags.includes('found_station_locker')) {
     lines.push(free ? 'A bolsa do guarda-volumes 14 nunca foi usada.' : `A bolsa do guarda-volumes 14 continua esperando a viagem que ${y} planejou.`);
   }
+  const kept = s.flags.filter((f) => f.startsWith('gift_kept:')).length;
+  if (kept >= 2) lines.push(free ? `Os presentes de ${y} ficaram numa caixa que ${p} nunca abre.` : `Os presentes de ${y} ocupam a prateleira. Ela confere todos os dias se falta algum.`);
+  if (s.flags.some((f) => f.startsWith('rulebroken:'))) {
+    lines.push(free ? 'Nenhuma das regras dela atravessou os trilhos.' : 'As regras aumentaram. Agora ficam escritas na parede.');
+  }
   if (s.caughtCount === 0) {
     lines.push('Em nenhum momento ela conseguiu segurar você.');
   } else if (s.caughtCount >= 3) {

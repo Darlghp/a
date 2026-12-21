@@ -15,7 +15,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { createStealthMemory, updateStealth, type AlertState } from '../engine/stealth';
+import { createLunge, createStealthMemory, updateLunge, updateStealth, type AlertState } from '../engine/stealth';
 import { LIGHTING_BY_TIME, LOCATIONS, NPC_PROFILES } from '../data/world';
 import { CASSETTE_TAPES, ENDING_3D_CONFIGS } from '../data/deepLore';
 import { createProceduralTextures } from '../engine/textures';
@@ -59,6 +59,9 @@ interface SceneViewportProps {
   distrust?: number;
   focusId?: string | null; // personagem que a câmera enquadra durante a conversa
   alarmSignal?: number;
+  obsession?: number;
+  holdingBreath?: boolean;
+  onChaseEvent?: (event: 'lunge' | 'found') => void;
   peaceful?: boolean; // sem perseguição (pós-final)
   onAlertChange?: (state: AlertState, suspicion: number) => void;
   onHidingChange?: (hiding: boolean, spotLabel?: string) => void;
@@ -81,6 +84,8 @@ const _vRight = new THREE.Vector3();
 const _vUp = new THREE.Vector3(0, 1, 0);
 const _camTarget = new THREE.Vector3();
 const _lookTarget = new THREE.Vector3();
+
+const BASE_EXPOSURE = 0.84; // deixa a cena um pouco menos clara
 
 const isSoftwareGl = (() => {
   try {
@@ -132,6 +137,9 @@ export function SceneViewport({
   peaceful,
   focusId,
   alarmSignal,
+  obsession,
+  holdingBreath,
+  onChaseEvent,
   onAlertChange,
   onHidingChange,
   onStunFeedback,
@@ -146,6 +154,7 @@ export function SceneViewport({
   const [contextLost, setContextLost] = useState(false);
   const [isHiding, setIsHiding] = useState(false);
   const stealthRef = useRef(createStealthMemory());
+  const lungeRef = useRef(createLunge());
   const alarmRef = useRef<{ x: number; z: number; delay: number } | null>(null);
   const composerRef = useRef<EffectComposer | null>(null);
   const fpsRef = useRef<HTMLDivElement | null>(null);
@@ -177,6 +186,9 @@ export function SceneViewport({
     distrust,
     peaceful,
     focusId,
+    obsession,
+    holdingBreath,
+    onChaseEvent,
     onAlertChange,
     onHidingChange,
     onStunFeedback,
@@ -213,6 +225,9 @@ export function SceneViewport({
     distrust,
     peaceful,
     focusId,
+    obsession,
+    holdingBreath,
+    onChaseEvent,
     onAlertChange,
     onHidingChange,
     onStunFeedback,
@@ -295,6 +310,7 @@ export function SceneViewport({
     playerStateRef.current.yandereStunTimer = 0;
     stealthRef.current = createStealthMemory();
     alarmRef.current = null;
+    lungeRef.current = createLunge();
     propsRef.current.onAlertChange?.('calm', 0);
     setIsHiding(false);
     propsRef.current.onHidingChange?.(false);
@@ -763,8 +779,26 @@ export function SceneViewport({
         }
         // Sem ver o jogador, ela segue até o último ponto conhecido
         const known = !seesPlayer && (stealth.state === 'chasing' || stealth.state === 'searching') ? stealth.lastSeen : null;
-        const targetX = ps.lureTarget ? ps.lureTarget.x : known ? known.x : ps.x;
-        const targetZ = ps.lureTarget ? ps.lureTarget.z : known ? known.z : ps.z;
+        const mad = p.obsession ?? 0;
+        let checkSpot: { x: number; z: number } | null = null;
+        if (known && stealth.state === 'searching' && mad >= 55) {
+          const near = [...(locDef.hidingSpots ?? [])].sort(
+            (a, b) => Math.hypot(a.pos[0] - known.x, a.pos[2] - known.z) - Math.hypot(b.pos[0] - known.x, b.pos[2] - known.z)
+          )[0];
+          if (near && Math.hypot(near.pos[0] - known.x, near.pos[2] - known.z) < 7) checkSpot = { x: near.pos[0], z: near.pos[2] };
+        }
+        // Chegou ao seu esconderijo: só prender a respiração te salva
+        if (checkSpot && ps.hiding && !p.holdingBreath && Math.hypot(checkSpot.x - ps.x, checkSpot.z - ps.z) < 0.5 && Math.hypot(checkSpot.x - yx, checkSpot.z - yz) < 1.6) {
+          stealth.sawHide = true;
+          stealth.state = 'chasing';
+          stealth.lostTimer = 0;
+          stealth.lastSeen = { x: ps.x, z: ps.z };
+          p.onChaseEvent?.('found');
+        }
+        const lead = seesPlayer && stealth.state === 'chasing' && !ps.hiding && dist > 3 ? Math.min(0.7, mad / 140) : 0;
+        const aim = checkSpot ?? known;
+        const targetX = ps.lureTarget ? ps.lureTarget.x : aim ? aim.x : ps.x + ps.vx * lead;
+        const targetZ = ps.lureTarget ? ps.lureTarget.z : aim ? aim.z : ps.z + ps.vz * lead;
         const dx = targetX - yx;
         const dz = targetZ - yz;
         const tDist = Math.hypot(dx, dz);
@@ -824,6 +858,9 @@ export function SceneViewport({
           const muteFactor = p.phoneMuted ? 0.8 : 1.0;
           isChasingNow = !p.interactionPaused && !ps.lureTarget && ps.yandereStunTimer <= 0 && stealth.state === 'chasing';
           p.onAlertChange?.(stealth.state, Math.round(stealth.suspicion / 5) * 5);
+          const previousPhase = lungeRef.current.phase;
+          const lungeBoost = p.interactionPaused ? 1 : updateLunge(lungeRef.current, isChasingNow && seesPlayer, dist, mad, dt);
+          if (previousPhase !== 'windup' && lungeRef.current.phase === 'windup') p.onChaseEvent?.('lunge');
 
           const activeExpr =
             ps.yandereStunTimer > 0
@@ -883,7 +920,7 @@ export function SceneViewport({
               const baseSpeed = ps.lureTarget
                 ? 2.2
                 : isChasingNow
-                ? (0.95 + p.hiddenTension * 1.4 + p.chapter * 0.14 + (p.blackoutActive ? 0.35 : 0)) * muteFactor
+                ? (0.95 + p.hiddenTension * 1.4 + p.chapter * 0.14 + (p.blackoutActive ? 0.35 : 0) + mad / 90) * muteFactor * lungeBoost
                 : 0.36 + p.hiddenTension * 0.65;
               const speed = baseSpeed * stealthFactor * backBoost * dt;
               wr.yanderePos[0] = THREE.MathUtils.clamp(
@@ -1290,7 +1327,7 @@ export function SceneViewport({
     wr.hemiLight.color.set(endCfg ? endCfg.ambientHex : lightCfg.hemiSky);
     wr.hemiLight.groundColor.set(endCfg ? endCfg.fogColor : lightCfg.hemiGround);
     wr.hemiLight.intensity = endCfg ? (endCfg.isVictory ? 0.72 : 0.42) : location === 'yandere_home' ? 0.35 : lightCfg.hemiIntensity;
-    wr.renderer.toneMappingExposure = (endCfg ? endCfg.exposure : lightCfg.exposure) * propsRef.current.settings.brightness;
+    wr.renderer.toneMappingExposure = (endCfg ? endCfg.exposure : lightCfg.exposure) * propsRef.current.settings.brightness * BASE_EXPOSURE;
 
     if (wr.builtWorld) {
       wr.scene.remove(wr.builtWorld.group);
@@ -1363,7 +1400,7 @@ export function SceneViewport({
     const wr = worldRef.current;
     if (!wr) return;
     const endCfg = endingId ? ENDING_3D_CONFIGS[endingId] : null;
-    wr.renderer.toneMappingExposure = (endCfg ? endCfg.exposure : LIGHTING_BY_TIME[timePeriod].exposure) * settings.brightness;
+    wr.renderer.toneMappingExposure = (endCfg ? endCfg.exposure : LIGHTING_BY_TIME[timePeriod].exposure) * settings.brightness * BASE_EXPOSURE;
   }, [settings.brightness, timePeriod, endingId]);
 
   // Qualidade gráfica: resolução, sombras e brilho difuso (bloom)
@@ -1378,7 +1415,7 @@ export function SceneViewport({
       const size = wr.renderer.getSize(new THREE.Vector2());
       const composer = new EffectComposer(wr.renderer);
       composer.addPass(new RenderPass(wr.scene, wr.camera));
-      composer.addPass(new UnrealBloomPass(size, 0.2, 0.35, 0.92));
+      composer.addPass(new UnrealBloomPass(size, 0.12, 0.3, 0.95));
       composer.addPass(new OutputPass());
       composerRef.current = composer;
     }
