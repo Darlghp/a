@@ -93,6 +93,7 @@ import { KeypadLockOverlay, StruggleQteOverlay } from './components/GameplayMech
 import { OBSESSION_FLASH_PHRASES, getAmbientWhisperBank } from './data/expandedDialogues';
 import { CASSETTE_TAPES, buildCassetteClueScene } from './data/deepLore';
 import { buildOutgoingPhoneCall } from './data/yandereInteractions';
+import { buildStageMessage, obsessionStage } from './data/obsession';
 import { describeConsequence } from './data/consequences';
 import { STATION_SCENE_IDS, buildStationScene } from './data/station';
 import type { AlertState } from './engine/stealth';
@@ -345,6 +346,17 @@ export default function App() {
   const advanceChapter = useCallback(() => {
     setGameState((prev) => {
       if (prev.chapter >= 7) return prev;
+      if (prev.flags.includes('ob_promise')) {
+        prev = {
+          ...prev,
+          flags: [...prev.flags.filter((f) => f !== 'ob_promise'), 'ob_promise_broken'],
+          hidden: {
+            ...prev.hidden,
+            distrust: Math.min(100, prev.hidden.distrust + 10),
+            obsession: Math.min(100, prev.hidden.obsession + 6),
+          },
+        };
+      }
       const nextChapter = prev.chapter + 1;
       const meta = CHAPTERS[nextChapter - 1];
       const nextTime =
@@ -917,6 +929,15 @@ export default function App() {
     }, 120);
     return () => window.clearInterval(id);
   }, [isHiding, holdingBreath]);
+
+  // Ela manda mensagem quando a obsessão sobe de estágio
+  useEffect(() => {
+    if (phase !== 'playing' || activeDialogue) return;
+    const stage = obsessionStage(gameState.hidden.obsession);
+    if (stage === 0 || gameState.messages.some((m) => m.id === `ob_stage_${stage}`)) return;
+    soundEngine.playNotification();
+    setGameState((prev) => ({ ...prev, messages: [...prev.messages, buildStageMessage(prev, stage)] }));
+  }, [phase, activeDialogue, gameState.hidden.obsession, gameState.messages]);
 
   // Automatic chapter goal tracking + dynamic Yandere reaction messages + automatic chapter advance
   const chapterProgress = useMemo(() => getChapterProgress(gameState), [gameState]);

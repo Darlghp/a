@@ -23,6 +23,7 @@ import type {
 import { getRelationship } from './customization';
 import { buildExpandedYandereScene, buildExtraClueScene } from './expandedDialogues';
 import { buildObsessionMonologueScene, getNpcFearReaction } from './deepLore';
+import { buildObsessionNodes, obsessionStage, rememberedLine } from './obsession';
 import { buildYandereActionHubNodes } from './yandereInteractions';
 
 export interface ChapterMeta {
@@ -2036,8 +2037,9 @@ export function buildYandereInteractionScene(state: GameState): Record<string, D
       id: 'start',
       speaker: 'yandere',
       expression: expr,
-      text: opener,
+      text: state.chapter >= 7 || obsessionStage(h.obsession) === 0 ? opener : `${opener} ${rememberedLine(state)}`,
       choices: [
+        { id: 'yi_interact', label: 'Interagir com ela.', nextNodeId: 'ob_hub' },
         {
           id: 'yi_calm',
           label: 'Acalmá-la com palavras doces e próximas.',
@@ -2079,6 +2081,15 @@ export function buildYandereInteractionScene(state: GameState): Record<string, D
         ...(state.chapter >= 7
           ? [{ id: 'yi_end', label: 'Encarar a decisão final agora.', nextNodeId: 'yi_final' }]
           : []),
+        { id: 'yi_more', label: 'Outros assuntos...', nextNodeId: 'yi_more_menu' },
+      ],
+    },
+    yi_more_menu: {
+      id: 'yi_more_menu',
+      speaker: 'yandere',
+      expression: expr,
+      text: 'Sobre o que você quer falar?',
+      choices: [
         {
           id: 'yi_deep_loc',
           label: 'Conversar mais fundo sobre este lugar e vocês dois.',
@@ -2099,6 +2110,7 @@ export function buildYandereInteractionScene(state: GameState): Record<string, D
         },
       ],
     },
+    ...buildObsessionNodes(state),
     ...buildYandereActionHubNodes(state),
     ...(() => {
       const ext = buildExpandedYandereScene(state);
