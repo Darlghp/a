@@ -1,0 +1,6 @@
+{
+  "name": "MINHA ÚNICA PESSOA",
+  "description": "Jogo de terror psicológico, suspense, mistério e obsessão em Sakura-no-Machi e Academia Hoshikawa. Sobreviva à perseguição, descubra segredos e enfrente nove finais diferentes.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
