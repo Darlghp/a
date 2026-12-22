@@ -53,6 +53,8 @@ export interface StealthInput {
   chapter: number;
   jealousy: number;
   distrust: number;
+  control?: number;
+  abandonmentFear?: number;
   muted: boolean;
   blackout: boolean;
 }
@@ -92,9 +94,10 @@ export function updateStealth(m: StealthMemory, i: StealthInput): boolean {
       m.lostTimer = 0;
     } else {
       m.lostTimer += i.dt;
-      if (m.lostTimer > 3) {
+      const patience = Math.max(2.2, 3.0 - (i.abandonmentFear ?? 0) * 0.008);
+      if (m.lostTimer > patience) {
         m.state = 'searching';
-        m.searchTimer = 6;
+        m.searchTimer = 6 + (i.control ?? 0) * 0.045;
       }
     }
   } else if (m.suspicion >= 100 && i.eligible) {

@@ -27,7 +27,7 @@ import { getRelationship } from '../data/customization';
 import { SceneViewport, type InteractableTarget } from './SceneViewport';
 import { CharacterPortrait } from './CharacterPortrait';
 import { ObsessiveAfterlifeMode } from './ObsessiveAfterlifeMode';
-import type { ObsessiveEndingId } from '../data/obsessiveAfterlife';
+import { AFTERLIFE_CATEGORY_BY_ENDING } from '../data/afterlifeSystem';
 import { soundEngine } from '../audio/soundEngine';
 
 interface EndingScreenProps {
@@ -76,6 +76,32 @@ export function EndingScreen({
   const [whisperIdx, setWhisperIdx] = useState(0);
   const [muted, setMuted] = useState(false);
   const [afterlifeOpen, setAfterlifeOpen] = useState(false);
+
+  const afterlifeCategory = AFTERLIFE_CATEGORY_BY_ENDING[endingId];
+  const afterlifeShortLabel =
+    afterlifeCategory === 'freedom'
+      ? 'Explorar liberdade'
+      : afterlifeCategory === 'prison'
+        ? 'Prisão de Amor'
+        : 'Viver pós-final';
+  const afterlifeFullLabel =
+    afterlifeCategory === 'freedom'
+      ? 'Continuar após a fuga (Pós-final)'
+      : afterlifeCategory === 'prison'
+        ? 'Entrar em Prisão de Amor (Pós-final)'
+        : 'Viver a vida com ela (Pós-final)';
+  const afterlifeBtnClass =
+    afterlifeCategory === 'freedom'
+      ? 'bg-[#1f5946]/95 hover:bg-[#2a735b] border-[#7ed3b2]/45 text-[#e6fff4]'
+      : afterlifeCategory === 'prison'
+        ? 'bg-[#4f1024]/95 hover:bg-[#6c1631] border-[#ff6b8b]/45 text-[#ffe1e8]'
+        : 'bg-[#6e1532]/95 hover:bg-[#911d42] border-[#ff8aa6]/45 text-[#ffe3eb]';
+  const afterlifeFullBtnClass =
+    afterlifeCategory === 'freedom'
+      ? 'bg-[#1f634c] hover:bg-[#2a7c60] border-[#7ed3b2]/50'
+      : afterlifeCategory === 'prison'
+        ? 'bg-[#5c1129] hover:bg-[#771735] border-[#ff6b8b]/50'
+        : 'bg-[#9e1940] hover:bg-[#bd1f4e] border-[#ff8aa6]/50';
 
   // Sync audio & keyboard shortcuts (V camera, F flashlight, B look-behind)
   useEffect(() => {
@@ -169,10 +195,10 @@ export function EndingScreen({
       : 'Corra até o portão'
     : `${Math.min(checkedIds.length, cfg.propsRequired)}/${cfg.propsRequired} examinados`;
 
-  if (afterlifeOpen && !cfg.isVictory) {
+  if (afterlifeOpen) {
     return (
       <ObsessiveAfterlifeMode
-        endingId={endingId as ObsessiveEndingId}
+        endingId={endingId}
         protagonist={protagonist}
         yandere={yandere}
         settings={settings}
@@ -244,16 +270,20 @@ export function EndingScreen({
           </div>
         </div>
         <div className="flex flex-col gap-1.5 items-end">
-          {!cfg.isVictory && (
-            <button
-              type="button"
-              onClick={() => setAfterlifeOpen(true)}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-[#6e1532]/95 hover:bg-[#911d42] border border-[#ff8aa6]/45 rounded-lg text-[11px] font-medium text-[#ffe3eb] cursor-pointer shadow-lg"
-            >
+          <button
+            type="button"
+            onClick={() => setAfterlifeOpen(true)}
+            className={`flex items-center gap-1.5 px-3 py-1.5 border rounded-lg text-[11px] font-medium cursor-pointer shadow-lg ${afterlifeBtnClass}`}
+          >
+            {afterlifeCategory === 'freedom' ? (
+              <TrainFront className="w-3.5 h-3.5" />
+            ) : afterlifeCategory === 'prison' ? (
+              <Lock className="w-3.5 h-3.5" />
+            ) : (
               <Heart className="w-3.5 h-3.5" />
-              <span>Viver pós-final</span>
-            </button>
-          )}
+            )}
+            <span>{afterlifeShortLabel}</span>
+          </button>
           <button
             type="button"
             onClick={() => setClimaxOpen(true)}
@@ -399,19 +429,23 @@ export function EndingScreen({
                 ))}
               </div>
               <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
-                {!cfg.isVictory && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setClimaxOpen(false);
-                      setAfterlifeOpen(true);
-                    }}
-                    className="inline-flex items-center gap-1.5 px-5 py-2.5 bg-[#9e1940] hover:bg-[#bd1f4e] border border-[#ff8aa6]/50 text-white text-xs font-semibold rounded-lg cursor-pointer shadow-lg"
-                  >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setClimaxOpen(false);
+                    setAfterlifeOpen(true);
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-5 py-2.5 border text-white text-xs font-semibold rounded-lg cursor-pointer shadow-lg ${afterlifeFullBtnClass}`}
+                >
+                  {afterlifeCategory === 'freedom' ? (
+                    <TrainFront className="w-3.5 h-3.5" />
+                  ) : afterlifeCategory === 'prison' ? (
+                    <Lock className="w-3.5 h-3.5" />
+                  ) : (
                     <Heart className="w-3.5 h-3.5" />
-                    <span>Viver a vida com ela (Pós-final)</span>
-                  </button>
-                )}
+                  )}
+                  <span>{afterlifeFullLabel}</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => setClimaxOpen(false)}

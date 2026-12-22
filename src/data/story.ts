@@ -563,20 +563,27 @@ export function evaluateEnding(
     flags.includes('has_train_ticket') &&
     flags.includes('found_tracker') &&
     hasAlly &&
-    hidden.distrust < 85
+    hidden.distrust < 85 &&
+    (state.obsession2?.axes.control ?? 0) < 92
   ) {
     return 'liberdade';
   }
   if ((finalChoice === 'truth' || finalChoice === 'confront') && knowsFullOrigin) {
     return 'verdadeiro';
   }
-  if (hidden.jealousy >= 76 && finalChoice !== 'submit') {
+  if (
+    (hidden.jealousy >= 76 || (state.obsession2?.axes.abandonmentFear ?? 0) >= 82) &&
+    finalChoice !== 'submit'
+  ) {
     return 'ate_a_morte';
   }
   if (finalChoice === 'escape') {
     return 'nunca_longe';
   }
-  if (finalChoice === 'submit' && hidden.affectionIllusion >= 55) {
+  if (
+    finalChoice === 'submit' &&
+    (hidden.affectionIllusion >= 55 || (state.obsession2?.axes.dependency ?? 0) >= 72)
+  ) {
     return 'voce_tambem_ama';
   }
   if (
@@ -585,10 +592,18 @@ export function evaluateEnding(
   ) {
     return 'segredo';
   }
-  if (hidden.distrust >= 72 || flags.includes('ignored_warning_call')) {
+  if (
+    hidden.distrust >= 72 ||
+    flags.includes('ignored_warning_call') ||
+    (state.obsession2?.ignoredMessageCount ?? 0) >= 3
+  ) {
     return 'desaparecido';
   }
-  if (avgTrust < 38 || hidden.isolationScore >= 38) {
+  if (
+    avgTrust < 38 ||
+    hidden.isolationScore >= 38 ||
+    (state.obsession2?.axes.dependency ?? 0) >= 80
+  ) {
     return 'meu_mundo';
   }
   return 'obsessao';

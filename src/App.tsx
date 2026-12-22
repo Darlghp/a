@@ -94,6 +94,16 @@ import { OBSESSION_FLASH_PHRASES, getAmbientWhisperBank } from './data/expandedD
 import { CASSETTE_TAPES, buildCassetteClueScene } from './data/deepLore';
 import { buildOutgoingPhoneCall } from './data/yandereInteractions';
 import { buildStageMessage, obsessionStage } from './data/obsession';
+import {
+  buildStage2PhoneMessage,
+  ensureObsession2,
+  evaluateDynamicRules,
+  evaluatePsychologicalEvent,
+  getContextualChaseLine2,
+  getNpcReaction,
+  recordYandereMemory,
+} from './data/obsession2';
+import { ObsessionDebugPanel } from './components/ObsessionDebugPanel';
 import { describeConsequence } from './data/consequences';
 import { STATION_SCENE_IDS, buildStationScene } from './data/station';
 import type { AlertState } from './engine/stealth';
@@ -223,7 +233,7 @@ function applyEffectsToState(prev: GameState, effects?: StatEffects): GameState 
     flags = flags.filter((f) => f !== effects.removeFlag);
   }
 
-  return {
+  const baseNext: GameState = {
     ...prev,
     hidden,
     npcTrust,
@@ -232,6 +242,79 @@ function applyEffectsToState(prev: GameState, effects?: StatEffects): GameState 
     flags,
     yandereExpression: effects.setExpression ?? prev.yandereExpression,
   };
+
+  // Obsessão 2.0: sincroniza 6 indicadores e registra memórias contextuais
+  const obDelta: Record<string, number> = {};
+  if (effects.obsession) obDelta.obsession = effects.obsession;
+  if (effects.jealousy) obDelta.jealousy = effects.jealousy;
+  if (effects.distrust) obDelta.distrust = effects.distrust;
+  if (effects.affectionIllusion) obDelta.dependency = Math.round(effects.affectionIllusion * 0.6);
+  if (effects.isolationScore) obDelta.control = Math.round(effects.isolationScore * 0.5);
+  if (effects.escapeReadiness) obDelta.abandonmentFear = Math.round(effects.escapeReadiness * 0.55);
+
+  let memKind: import('./data/obsession2').MemoryEntryKind | null = null;
+  let memSummary = '';
+  if (effects.addFlag === 'ob_promise') {
+    memKind = 'promise_made';
+    memSummary = 'Prometeu encontrá-la mais tarde.';
+    obDelta.dependency = (obDelta.dependency ?? 0) + 5;
+  } else if (effects.addFlag === 'ob_promise_broken') {
+    memKind = 'promise_broken';
+    memSummary = 'Quebrou uma promessa marcada com ela.';
+    obDelta.abandonmentFear = (obDelta.abandonmentFear ?? 0) + 12;
+    obDelta.control = (obDelta.control ?? 0) + 8;
+  } else if (effects.addFlag?.startsWith('gift_kept:')) {
+    memKind = 'gift_accepted';
+    memSummary = 'Aceitou e guardou o presente dela.';
+    obDelta.dependency = (obDelta.dependency ?? 0) + 7;
+  } else if (effects.addFlag?.startsWith('gift_trash:') || effects.addFlag?.startsWith('gift_back:')) {
+    memKind = 'gift_rejected';
+    memSummary = 'Recusou ou descartou o presente dela.';
+    obDelta.abandonmentFear = (obDelta.abandonmentFear ?? 0) + 9;
+    obDelta.control = (obDelta.control ?? 0) + 6;
+  } else if ((effects.distrust ?? 0) >= 8) {
+    memKind = 'lie_caught';
+    memSummary = 'Demonstrou desconfiança diante de uma resposta evasiva.';
+  } else if ((effects.affectionIllusion ?? 0) >= 8 && (effects.distrust ?? 0) <= 0) {
+    memKind = 'trust';
+    memSummary = 'Demonstrou proximidade e acalmou ela.';
+  }
+
+  const obPrev = ensureObsession2(baseNext);
+  if (memKind) {
+    const res = recordYandereMemory(
+      baseNext,
+      { kind: memKind, summary: memSummary, weight: memKind === 'promise_broken' ? 5 : 3, location: baseNext.location },
+      obDelta,
+      memSummary
+    );
+    return {
+      ...baseNext,
+      hidden: res.hidden,
+      obsession2: {
+        ...res.obsession2,
+        rules: evaluateDynamicRules(res.obsession2, baseNext.chapter),
+      },
+      yandereExpression: effects.setExpression ?? res.yandereExpression,
+    };
+  }
+  const hasDelta = Object.keys(obDelta).length > 0;
+  if (hasDelta) {
+    const res = recordYandereMemory(
+      baseNext,
+      { kind: 'talk_important', summary: 'Mudança emocional após interação.', weight: 1, location: baseNext.location },
+      obDelta
+    );
+    return {
+      ...baseNext,
+      hidden: res.hidden,
+      obsession2: {
+        ...res.obsession2,
+        rules: evaluateDynamicRules(res.obsession2, baseNext.chapter),
+      },
+    };
+  }
+  return { ...baseNext, obsession2: obPrev };
 }
 
 export default function App() {
@@ -239,6 +322,7 @@ export default function App() {
   const [saveSlots, setSaveSlots] = useState<SaveSlot[]>(() => loadSaveSlots());
   const [unlockedEndings, setUnlockedEndings] = useState<EndingId[]>(() => loadUnlockedEndings());
   const [modal, setModal] = useState<ModalId>('none');
+  const [devDebugOpen, setDevDebugOpen] = useState(false);
   const [hudCollapsed, setHudCollapsed] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [nearbyTarget, setNearbyTarget] = useState<InteractableTarget | null>(null);
@@ -558,10 +642,32 @@ export default function App() {
         );
       } else if (target.type === 'npc') {
         const npcId = target.id as NpcId;
-        setGameState((prev) => ({
-          ...prev,
-          talkedNpcs: prev.talkedNpcs.includes(npcId) ? prev.talkedNpcs : [...prev.talkedNpcs, npcId],
-        }));
+        setGameState((prev) => {
+          const ob = ensureObsession2(prev);
+          const rx = getNpcReaction(npcId, ob);
+          const updated = recordYandereMemory(
+            prev,
+            {
+              kind: rx.memKind,
+              summary: `Interação com ${npcId}: ${rx.line.slice(0, 72)}`,
+              npcId,
+              location: prev.location,
+              weight: npcId === 'sato' ? 4 : 3,
+            },
+            rx.delta,
+            `Reação após conversar com ${npcId}.`
+          );
+          return {
+            ...prev,
+            talkedNpcs: prev.talkedNpcs.includes(npcId) ? prev.talkedNpcs : [...prev.talkedNpcs, npcId],
+            hidden: updated.hidden,
+            obsession2: {
+              ...updated.obsession2,
+              rules: evaluateDynamicRules(updated.obsession2, prev.chapter),
+            },
+            yandereExpression: updated.yandereExpression,
+          };
+        });
         openScene(`npc_${target.id}`, buildNpcScene(npcId, gameState));
       } else if (target.type === 'yandere') {
         openScene('yandere_talk', buildYandereInteractionScene(gameState));
@@ -856,8 +962,12 @@ export default function App() {
       } else if (e.code === 'Space' && isHiding && !activeDialogue && modal === 'none') {
         e.preventDefault();
         setHoldingBreath(true);
+      } else if (e.code === 'KeyD' && e.ctrlKey && e.shiftKey) {
+        e.preventDefault();
+        setDevDebugOpen((v) => !v);
       } else if (e.code === 'Escape') {
         setModal('none');
+        setDevDebugOpen(false);
       }
     };
     const onKeyUp = (e: KeyboardEvent) => {
@@ -1061,28 +1171,86 @@ export default function App() {
       setChaseText(null);
       return;
     }
-    const speak = () => setChaseText(chaseLine(gameState.hidden.obsession, alert.state === 'searching'));
+    const speak = () => {
+      const ob = ensureObsession2(gameState);
+      setChaseText(
+        gameState.obsession2
+          ? getContextualChaseLine2(ob, alert.state === 'searching')
+          : chaseLine(gameState.hidden.obsession, alert.state === 'searching')
+      );
+    };
     speak();
     const id = window.setInterval(speak, 3800);
     return () => window.clearInterval(id);
-  }, [phase, alert.state, activeDialogue, gameState.hidden.obsession]);
+  }, [phase, alert.state, activeDialogue, gameState.hidden.obsession, gameState.obsession2]);
 
   const handleChaseEvent = useCallback(
     (event: 'lunge' | 'found') => {
       soundEngine.playHeartbeat(1);
+      if (event === 'found') {
+        setGameState((prev) => {
+          const updated = recordYandereMemory(
+            prev,
+            { kind: 'chase', summary: 'Encontrou você durante uma perseguição.', location: prev.location, weight: 4 },
+            { control: 6, obsession: 4 },
+            'Te encontrou após perseguição.'
+          );
+          return { ...prev, hidden: updated.hidden, obsession2: updated.obsession2 };
+        });
+      }
       showToast(event === 'lunge' ? 'Ela vai avançar! Saia da frente!' : '“Achei você.” Prenda a respiração da próxima vez.');
     },
     [showToast]
   );
 
-  // Ela manda mensagem quando a obsessão sobe de estágio
+  // Ela manda mensagem exclusiva quando o estágio comportamental sobe (Estágios 1–4)
   useEffect(() => {
     if (phase !== 'playing' || activeDialogue) return;
-    const stage = obsessionStage(gameState.hidden.obsession);
-    if (stage === 0 || gameState.messages.some((m) => m.id === `ob_stage_${stage}`)) return;
+    const ob = ensureObsession2(gameState);
+    if (ob.stage > 0 && !gameState.messages.some((m) => m.id === `ob2_stage_${ob.stage}`)) {
+      soundEngine.playNotification();
+      setGameState((prev) => ({
+        ...prev,
+        messages: [...prev.messages, buildStage2PhoneMessage(prev, ob.stage as 1 | 2 | 3 | 4)],
+      }));
+      return;
+    }
+    const legacyStage = obsessionStage(gameState.hidden.obsession);
+    if (legacyStage === 0 || gameState.messages.some((m) => m.id === `ob_stage_${legacyStage}`)) return;
     soundEngine.playNotification();
-    setGameState((prev) => ({ ...prev, messages: [...prev.messages, buildStageMessage(prev, stage)] }));
-  }, [phase, activeDialogue, gameState.hidden.obsession, gameState.messages]);
+    setGameState((prev) => ({ ...prev, messages: [...prev.messages, buildStageMessage(prev, legacyStage)] }));
+  }, [phase, activeDialogue, gameState.hidden.obsession, gameState.obsession2, gameState.messages]);
+
+  // Eventos psicológicos contextuais (baseados nos 6 eixos e memória real)
+  useEffect(() => {
+    if (phase !== 'playing' || activeDialogue || modal !== 'none' || gameState.chapter >= 7) return;
+    const ob = ensureObsession2(gameState);
+    const ev = evaluatePsychologicalEvent(gameState, ob);
+    if (!ev) return;
+    const updated = recordYandereMemory(
+      gameState,
+      { kind: 'event', summary: ev.title, location: gameState.location, weight: 4 },
+      ev.delta,
+      `Evento psicológico: ${ev.title}`
+    );
+    setGameState((prev) => ({
+      ...prev,
+      hidden: updated.hidden,
+      obsession2: {
+        ...updated.obsession2,
+        unlockedEvents: [...updated.obsession2.unlockedEvents, ev.id],
+      },
+      yandereExpression: updated.yandereExpression,
+    }));
+    openScene(`psy_${ev.id}`, {
+      start: {
+        id: 'start',
+        speaker: 'yandere',
+        expression: updated.yandereExpression,
+        text: ev.text,
+      },
+    });
+  }, [phase, activeDialogue, modal, gameState.location, gameState.chapter, gameState.clues.length, gameState.talkedNpcs.length]);
 
   // Automatic chapter goal tracking + dynamic Yandere reaction messages + automatic chapter advance
   const chapterProgress = useMemo(() => getChapterProgress(gameState), [gameState]);
@@ -1288,6 +1456,8 @@ export default function App() {
         hiddenTension={hiddenTension}
         jealousy={gameState.hidden.jealousy}
         distrust={gameState.hidden.distrust}
+        control={gameState.obsession2?.axes.control ?? 0}
+        abandonmentFear={gameState.obsession2?.axes.abandonmentFear ?? 0}
         onAlertChange={(state, suspicion) =>
           setAlert((prev) => (prev.state === state && prev.suspicion === suspicion ? prev : { state, suspicion }))
         }
@@ -2055,6 +2225,13 @@ export default function App() {
             openScene('clue_usb_drive', buildClueScene('clue_usb_drive', gameState));
           }}
           onClose={() => setKeypadActive(false)}
+        />
+      )}
+      {devDebugOpen && (
+        <ObsessionDebugPanel
+          ob={ensureObsession2(gameState)}
+          chapter={gameState.chapter}
+          onClose={() => setDevDebugOpen(false)}
         />
       )}
     </div>

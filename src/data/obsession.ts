@@ -1,4 +1,5 @@
 import type { DialogueChoice, DialogueNode, GameState, PhoneMessage, StatEffects, YandereExpression } from '../types/game';
+import { ensureObsession2, getMemoryCallout } from './obsession2';
 
 /** Estágios da obsessão: mudam o jeito de falar, as respostas e as mensagens dela. */
 export const obsessionStage = (obsession: number): 0 | 1 | 2 | 3 =>
@@ -11,6 +12,9 @@ const NPC_NAMES = { kenji: 'Kenji', mei: 'Mei', takahashi: 'professor Takahashi'
 /** Uma frase sobre algo que o jogador realmente fez, para ela demonstrar que repara. */
 export function rememberedLine(s: GameState): string {
   const last = s.talkedNpcs[s.talkedNpcs.length - 1];
+  if (s.obsession2 && s.obsession2.memories.length > 0) {
+    return getMemoryCallout(ensureObsession2(s), s.protagonist.firstName);
+  }
   if (s.flags.includes('ob_promise_broken')) return 'Você prometeu que ia me esperar. Eu lembro a hora exata em que não esperou.';
   if (s.caughtCount >= 2) return 'Da última vez eu segurei o seu braço. Você ainda esfrega o mesmo lugar, sabia?';
   if (s.flags.includes('found_station_locker')) return 'Você abriu o guarda-volumes 14. Gostou da surpresa antes da hora?';

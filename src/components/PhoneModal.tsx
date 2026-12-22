@@ -38,6 +38,9 @@ interface PhoneModalProps {
   onAnswerCall: (callId: string) => void;
   onIgnoreCall: (callId: string) => void;
   onPlaceCall?: (target: 'yandere' | 'kenji' | 'sato') => PhoneCall;
+  disableReplies?: boolean;
+  disableRepliesHint?: string;
+  notificationBanner?: string | null;
 }
 
 type PhoneTab = 'messages' | 'calls' | 'gallery' | 'contacts' | 'notes';
@@ -66,6 +69,9 @@ export function PhoneModal({
   onAnswerCall,
   onIgnoreCall,
   onPlaceCall,
+  disableReplies = false,
+  disableRepliesHint,
+  notificationBanner,
 }: PhoneModalProps) {
   const [tab, setTab] = useState<PhoneTab>('messages');
   const [selectedCallId, setSelectedCallId] = useState<string | null>(null);
@@ -133,6 +139,11 @@ export function PhoneModal({
         </div>
 
         {/* Screen Content */}
+        {notificationBanner && (
+          <div className="px-4 py-2 bg-[#3d1226] border-b border-[#ff7ea0]/35 text-[11px] text-[#ffe1eb] text-center">
+            {notificationBanner}
+          </div>
+        )}
         <div className="flex-1 min-h-0 overflow-y-auto game-scroll p-4 space-y-3 bg-[#0e0b13]">
           {tab === 'messages' && (
             <>
@@ -169,21 +180,27 @@ export function PhoneModal({
                         )}
 
                         {msg.replyOptions && !msg.replied && typingId !== msg.id && (
-                          <div className="pt-2 space-y-1.5 border-t border-white/10">
-                            {msg.replyOptions.map((opt) => (
-                              <button
-                                key={opt.id}
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleReplyWithTyping(msg.id, opt.id, opt.effects);
-                                }}
-                                className="w-full text-left px-3 py-2 text-[11px] bg-[#2a1f32] hover:bg-[#b81d38] text-[#f2eef2] rounded-xl transition-colors cursor-pointer"
-                              >
-                                {opt.label}: “{opt.playerReply}”
-                              </button>
-                            ))}
-                          </div>
+                          disableReplies ? (
+                            <div className="pt-2 border-t border-white/10 text-[10px] italic text-[#f2a8bc]">
+                              {disableRepliesHint ?? 'Respostas desativadas neste modo.'}
+                            </div>
+                          ) : (
+                            <div className="pt-2 space-y-1.5 border-t border-white/10">
+                              {msg.replyOptions.map((opt) => (
+                                <button
+                                  key={opt.id}
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleReplyWithTyping(msg.id, opt.id, opt.effects);
+                                  }}
+                                  className="w-full text-left px-3 py-2 text-[11px] bg-[#2a1f32] hover:bg-[#b81d38] text-[#f2eef2] rounded-xl transition-colors cursor-pointer"
+                                >
+                                  {opt.label}: “{opt.playerReply}”
+                                </button>
+                              ))}
+                            </div>
+                          )
                         )}
                       </div>
                     );

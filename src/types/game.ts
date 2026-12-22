@@ -322,6 +322,7 @@ export interface GameState {
   achievements: string[]; // dynamic milestones earned
   capturedEvidencePhotos: number; // live 3D photos snapped
   tapesFound?: string[]; // hidden cassette tapes uncovered across Sakura-no-Machi
+  obsession2?: import('../data/obsession2').Obsession2State;
 }
 
 export interface EndingWorldProp {

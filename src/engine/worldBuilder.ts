@@ -11,6 +11,15 @@ export interface BoxCollider {
   maxZ: number;
 }
 
+export interface WorldDecorConfig {
+  curtainHex: string;
+  rugHex: string;
+  lightHex: string;
+  lampHex: string;
+  extraPlants?: boolean;
+  extraRibbons?: boolean;
+}
+
 export interface WorldBuildOptions {
   endingMode?: boolean;
   isVictory?: boolean;
@@ -19,6 +28,9 @@ export interface WorldBuildOptions {
   redThreads?: boolean;
   obsessionLevel?: number;
   endingProps?: EndingWorldProp[];
+  forceRain?: boolean;
+  decor?: WorldDecorConfig;
+  houseObjects?: { id: string; pos: [number, number, number] }[];
 }
 
 export interface BuiltWorld {
@@ -1070,15 +1082,15 @@ export function buildLocationWorld(
       desk.position.set(-4.0, 0.38, -2.6);
       group.add(desk);
 
-      const redLamp = new THREE.PointLight('#e02849', 12.0, 16, 2);
+      const redLamp = new THREE.PointLight(options?.decor?.lightHex ?? '#e02849', 12.0, 16, 2);
       redLamp.position.set(0, 2.5, -2.6);
       group.add(redLamp);
       flickerLights.push(redLamp);
 
-      // Haunting crimson rug + dense scratched photo shrine table
+      // Haunting crimson rug + dense scratched photo shrine table (live decor customizable!)
       const shrineRug = new THREE.Mesh(
         trackGeo(new THREE.PlaneGeometry(5.6, 3.8)),
-        trackMat(new THREE.MeshStandardMaterial({ color: '#3b0918', roughness: 0.96, polygonOffset: true, polygonOffsetFactor: -1 }))
+        trackMat(new THREE.MeshStandardMaterial({ color: options?.decor?.rugHex ?? '#3b0918', roughness: 0.96, polygonOffset: true, polygonOffsetFactor: -1 }))
       );
       shrineRug.rotation.x = -Math.PI / 2;
       shrineRug.position.set(0, 0.02, -0.5);
@@ -1138,16 +1150,61 @@ export function buildLocationWorld(
         group.add(cup);
       }
 
-      // Soft warm amber bedside lamp balancing the crimson glow
-      const warmBedLamp = new THREE.PointLight('#ffb082', 6.5, 11, 2);
+      // Soft warm amber bedside lamp balancing the room glow (live decor customizable!)
+      const warmBedLamp = new THREE.PointLight(options?.decor?.lampHex ?? '#ffb082', 6.8, 11, 2);
       warmBedLamp.position.set(3.4, 1.5, -2.9);
       group.add(warmBedLamp);
       const lampShade = new THREE.Mesh(
         trackGeo(new THREE.CylinderGeometry(0.14, 0.22, 0.28, 12)),
-        trackMat(new THREE.MeshStandardMaterial({ color: '#ffe5cc', emissive: '#ff9b5e', emissiveIntensity: 1.4 }))
+        trackMat(new THREE.MeshStandardMaterial({ color: '#ffe5cc', emissive: options?.decor?.lampHex ?? '#ff9b5e', emissiveIntensity: 1.4 }))
       );
       lampShade.position.set(4.5, 0.9, -3.1);
       group.add(lampShade);
+
+      // Back wall drapes using live decor curtainHex + interactive fridge/stove/tv/plants silhouettes
+      const drapeMat = trackMat(new THREE.MeshStandardMaterial({ color: options?.decor?.curtainHex ?? '#7a1632', roughness: 0.9, side: THREE.DoubleSide }));
+      for (const dx of [-1.25, 1.25]) {
+        const drape = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(0.68, 2.45)), drapeMat);
+        drape.position.set(dx, 2.05, -d / 2 + 0.22);
+        group.add(drape);
+      }
+      // Fridge & Stove compact Japanese kitchen corner
+      const fridgeBody = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(0.75, 1.78, 0.72)),
+        trackMat(new THREE.MeshStandardMaterial({ color: '#d9d5d0', roughness: 0.35, metalness: 0.2 }))
+      );
+      fridgeBody.position.set(-4.35, 0.89, -0.4);
+      group.add(fridgeBody);
+      const stoveCounter = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.78, 0.86, 1.15)), woodMat);
+      stoveCounter.position.set(-4.2, 0.43, -1.6);
+      group.add(stoveCounter);
+      // Small wall TV above low table
+      const tvFrame = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(1.45, 0.82, 0.08)),
+        trackMat(new THREE.MeshStandardMaterial({ color: '#141118', emissive: '#355078', emissiveIntensity: 0.45 }))
+      );
+      tvFrame.position.set(-1.6, 1.45, -3.7);
+      group.add(tvFrame);
+      // Botanical corner plants (enhanced if extraPlants decor active)
+      const potMat = trackMat(new THREE.MeshStandardMaterial({ color: '#6e4b3a', roughness: 0.85 }));
+      const leafMat = trackMat(new THREE.MeshStandardMaterial({ color: '#2f6e49', roughness: 0.75 }));
+      const plantCoords: [number, number][] = options?.decor?.extraPlants
+        ? [[3.8, 3.7], [3.1, 4.0], [-3.4, 3.6], [2.1, -3.6]]
+        : [[3.8, 3.7]];
+      for (const [px, pz] of plantCoords) {
+        const pot = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.22, 0.16, 0.38, 10)), potMat);
+        pot.position.set(px, 0.19, pz);
+        group.add(pot);
+        const foliage = new THREE.Mesh(trackGeo(new THREE.DodecahedronGeometry(0.32, 0)), leafMat);
+        foliage.position.set(px, 0.56, pz);
+        group.add(foliage);
+      }
+      if (options?.decor?.extraRibbons) {
+        const extraRib = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(w - 1.2, 0.055)), ribbonMat);
+        extraRib.position.set(0, 3.1, 2.2);
+        extraRib.rotation.z = 0.08;
+        group.add(extraRib);
+      }
 
       // Hanging warm rose/amber fairy-lights garland across back wall
       const fairyCurve = new THREE.QuadraticBezierCurve3(
@@ -1480,9 +1537,21 @@ export function buildLocationWorld(
     group.add(petals);
   }
 
-  // Atmospheric Rain in late chapters (6-7) or night outdoors
+  // Subtle glowing rings for interactive house objects in Pós-Final
+  if (options?.houseObjects && options.houseObjects.length > 0) {
+    const hMat = trackMat(new THREE.MeshBasicMaterial({ color: '#ff9eb8', side: THREE.DoubleSide, transparent: true, opacity: 0.52 }));
+    for (const ho of options.houseObjects) {
+      const ring = new THREE.Mesh(trackGeo(new THREE.RingGeometry(0.28, 0.39, 20)), hMat);
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(ho.pos[0], 0.05, ho.pos[2]);
+      ring.name = `houseobj_${ho.id}`;
+      group.add(ring);
+    }
+  }
+
+  // Atmospheric Rain in late chapters (6-7), night outdoors, or forced rainy Pós-Final days
   let rain: THREE.Points | undefined;
-  if (!loc.indoor && (chapter >= 6 || timePeriod === 'night')) {
+  if (!loc.indoor && (chapter >= 6 || timePeriod === 'night' || options?.forceRain)) {
     const rCount = 380;
     const rPos = new Float32Array(rCount * 3);
     for (let i = 0; i < rCount; i++) {

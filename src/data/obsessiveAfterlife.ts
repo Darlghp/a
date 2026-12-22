@@ -1,4 +1,5 @@
 import type {
+  ClueNote,
   DialogueChoice,
   DialogueNode,
   EndingId,
@@ -6,9 +7,12 @@ import type {
   LocationId,
   PhoneCall,
   PhoneMessage,
+  PhonePhoto,
   TimePeriod,
   YandereExpression,
 } from '../types/game';
+import type { AfterlifeEventLog, SilentResistanceState } from './afterlifeSystem';
+import type { DecorState, MemoryRecord } from './afterlifeExpansion';
 
 export type ObsessiveEndingId = Exclude<EndingId, 'liberdade'>;
 
@@ -49,6 +53,21 @@ export interface AfterlifeState {
   messages: PhoneMessage[];
   lastActivity?: string;
   outcome?: AfterlifeOutcome;
+  scheduleSlot?: number;
+  silentResistance?: SilentResistanceState;
+  eventLog?: AfterlifeEventLog[];
+  seenEvents?: string[];
+  freedomSigns?: string[];
+  inventory?: string[];
+  decor?: DecorState;
+  memories?: MemoryRecord[];
+  phoneCalls?: PhoneCall[];
+  receivedPhotos?: PhonePhoto[];
+  phoneNotes?: ClueNote[];
+  recentDialogues?: string[];
+  houseVisits?: string[];
+  milestonesSeen?: number[];
+  obsession2?: import('./obsession2').Obsession2State;
 }
 
 export interface AfterlifeProp {
@@ -706,8 +725,34 @@ export function buildAfterlifeDialogue(
           label: 'Pentear o cabelo dela em silêncio',
           nextNodeId: 'hair_r',
         },
+        {
+          id: 'af_act_tv',
+          label: 'Assistir televisão abraçados no sofá',
+          nextNodeId: 'watch_tv_r',
+        },
+        {
+          id: 'af_act_chores',
+          label: 'Fazer tarefas domésticas juntos (lavar louça / dobrar roupas)',
+          nextNodeId: 'chores_r',
+        },
         { id: 'af_act_back', label: 'Voltar.', nextNodeId: 'hub' },
       ],
+    },
+    watch_tv_r: {
+      id: 'watch_tv_r',
+      speaker: 'yandere',
+      expression: 'happy',
+      text: `A novela que está passando nem importa, ${p}... Eu só fico olhando o reflexo da tela azul no seu rosto enquanto você descansa a cabeça perto de mim. Se aparecer alguém bonito na TV, eu troco de canal rapidinho.`,
+      afterlifeEffect: { bond: 9, defiance: -5, expression: 'happy', advanceTime: true, unlockMemory: 'mem_tv', activityLabel: 'Televisão à meia-luz' },
+      nextNodeId: 'hub',
+    },
+    chores_r: {
+      id: 'chores_r',
+      speaker: 'yandere',
+      expression: 'cute',
+      text: `Olha a gente dobrando as camisas lado a lado... quase parece uma casa de verdade! Deixa que eu guardo a sua jaqueta no meu lado do armário para pegar o mesmo perfume.`,
+      afterlifeEffect: { bond: 8, defiance: -4, expression: 'cute', advanceTime: true, unlockMemory: 'mem_chores', activityLabel: 'Tarefas domésticas' },
+      nextNodeId: 'hub',
     },
 
     rain: {

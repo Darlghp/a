@@ -20,11 +20,11 @@ import { LIGHTING_BY_TIME, LOCATIONS, NPC_PROFILES } from '../data/world';
 import { CASSETTE_TAPES, ENDING_3D_CONFIGS } from '../data/deepLore';
 import { createProceduralTextures } from '../engine/textures';
 import { buildCharacterMesh, type CharacterRig } from '../engine/characterMesh';
-import { buildLocationWorld, type BuiltWorld } from '../engine/worldBuilder';
+import { buildLocationWorld, type BuiltWorld, type WorldDecorConfig } from '../engine/worldBuilder';
 import { soundEngine } from '../audio/soundEngine';
 
 export interface InteractableTarget {
-  type: 'door' | 'clue' | 'npc' | 'yandere' | 'hide' | 'tape' | 'endprop';
+  type: 'door' | 'clue' | 'npc' | 'yandere' | 'hide' | 'tape' | 'endprop' | 'houseprop';
   id: string;
   label: string;
   sublabel?: string;
@@ -57,12 +57,15 @@ interface SceneViewportProps {
   onSanityDrain?: (delta: number) => void;
   jealousy?: number;
   distrust?: number;
+  control?: number;
+  abandonmentFear?: number;
   focusId?: string | null; // personagem que a câmera enquadra durante a conversa
   alarmSignal?: number;
   obsession?: number;
   holdingBreath?: boolean;
   onChaseEvent?: (event: 'lunge' | 'found') => void;
   peaceful?: boolean; // sem perseguição (pós-final)
+  hideYandere?: boolean; // oculta ela no pós-final da Liberdade
   onAlertChange?: (state: AlertState, suspicion: number) => void;
   onHidingChange?: (hiding: boolean, spotLabel?: string) => void;
   onStunFeedback?: (hit: boolean) => void;
@@ -75,6 +78,9 @@ interface SceneViewportProps {
   obsessionLevel?: number;
   blackoutActive?: boolean;
   endingId?: EndingId | null;
+  forceRain?: boolean;
+  decorConfig?: WorldDecorConfig;
+  houseObjects?: { id: string; label: string; sublabel: string; pos: [number, number, number] }[];
   endingCheckedIds?: string[];
 }
 
@@ -134,7 +140,10 @@ export function SceneViewport({
   onSanityDrain,
   jealousy,
   distrust,
+  control,
+  abandonmentFear,
   peaceful,
+  hideYandere,
   focusId,
   alarmSignal,
   obsession,
@@ -149,6 +158,9 @@ export function SceneViewport({
   blackoutActive = false,
   endingId = null,
   endingCheckedIds = [],
+  forceRain = false,
+  decorConfig,
+  houseObjects,
 }: SceneViewportProps) {
   const mountRef = useRef<HTMLDivElement>(null);
   const [contextLost, setContextLost] = useState(false);
@@ -184,7 +196,10 @@ export function SceneViewport({
     onSanityDrain,
     jealousy,
     distrust,
+    control,
+    abandonmentFear,
     peaceful,
+    hideYandere,
     focusId,
     obsession,
     holdingBreath,
@@ -198,6 +213,9 @@ export function SceneViewport({
     blackoutActive,
     endingId,
     endingCheckedIds,
+    forceRain,
+    decorConfig,
+    houseObjects,
   });
 
   propsRef.current = {
@@ -223,7 +241,10 @@ export function SceneViewport({
     onSanityDrain,
     jealousy,
     distrust,
+    control,
+    abandonmentFear,
     peaceful,
+    hideYandere,
     focusId,
     obsession,
     holdingBreath,
@@ -237,6 +258,9 @@ export function SceneViewport({
     blackoutActive,
     endingId,
     endingCheckedIds,
+    forceRain,
+    decorConfig,
+    houseObjects,
   };
 
   const playerStateRef = useRef({
@@ -745,6 +769,7 @@ export function SceneViewport({
       let currentYandereDist = 99;
       const endCfg = p.endingId ? ENDING_3D_CONFIGS[p.endingId] : null;
       if (wr?.yandereRig) {
+        wr.yandereRig.group.visible = !p.hideYandere;
         const yx = wr.yanderePos[0];
         const yz = wr.yanderePos[2];
         const dxPlayer = ps.x - yx;
@@ -771,6 +796,8 @@ export function SceneViewport({
             chapter: p.chapter,
             jealousy: p.jealousy ?? 0,
             distrust: p.distrust ?? 0,
+            control: p.control ?? 0,
+            abandonmentFear: p.abandonmentFear ?? 0,
             muted: Boolean(p.phoneMuted),
             blackout: Boolean(p.blackoutActive),
           });
@@ -1089,6 +1116,15 @@ export function SceneViewport({
               }
             }
           }
+          if (p.houseObjects) {
+            for (const ho of p.houseObjects) {
+              const rObj = wr.builtWorld.group.getObjectByName(`houseobj_${ho.id}`);
+              if (rObj) {
+                const pulse = 1 + Math.sin(timeSec * 3.0 + ho.pos[0]) * 0.1;
+                rObj.scale.set(pulse, pulse, 1);
+              }
+            }
+          }
         } else {
           for (const ep of endCfg.props) {
             const done = p.endingCheckedIds.includes(ep.id);
@@ -1225,6 +1261,11 @@ export function SceneViewport({
               consider({ type: 'hide', id: hs.id, label: hs.label, sublabel: ps.hiding ? 'Sair' : 'Esconder' }, hs.pos[0], hs.pos[2], 2.2);
             }
           }
+          if (p.houseObjects) {
+            for (const ho of p.houseObjects) {
+              consider({ type: 'houseprop', id: ho.id, label: ho.label, sublabel: ho.sublabel }, ho.pos[0], ho.pos[2], 1.75);
+            }
+          }
           if (wr) {
             for (const npc of wr.npcRigs) {
               consider(
@@ -1234,12 +1275,14 @@ export function SceneViewport({
                 2.5
               );
             }
-            consider(
-              { type: 'yandere', id: 'yandere', label: `${p.yandere.firstName} ${p.yandere.lastName}`, sublabel: 'Falar' },
-              wr.yanderePos[0],
-              wr.yanderePos[2],
-              3.9
-            );
+            if (!p.hideYandere) {
+              consider(
+                { type: 'yandere', id: 'yandere', label: `${p.yandere.firstName} ${p.yandere.lastName}`, sublabel: 'Falar' },
+                wr.yanderePos[0],
+                wr.yanderePos[2],
+                3.9
+              );
+            }
           }
         }
 
@@ -1341,6 +1384,9 @@ export function SceneViewport({
       redThreads: endCfg?.redThreads,
       obsessionLevel: endCfg ? 100 : obsessionLevel,
       endingProps: endCfg?.props,
+      forceRain,
+      decor: decorConfig,
+      houseObjects: houseObjects?.map((ho) => ({ id: ho.id, pos: ho.pos })),
     });
     wr.scene.add(wr.builtWorld.group);
 
@@ -1393,7 +1439,7 @@ export function SceneViewport({
         }
       });
     }
-  }, [location, timePeriod, protagonist, yandere, chapter, endingId]);
+  }, [location, timePeriod, protagonist, yandere, chapter, endingId, forceRain, decorConfig?.curtainHex, decorConfig?.rugHex, decorConfig?.lightHex, decorConfig?.lampHex, decorConfig?.extraPlants, decorConfig?.extraRibbons]);
 
   // Brilho: ajusta a exposição sem reconstruir o cenário
   useEffect(() => {
